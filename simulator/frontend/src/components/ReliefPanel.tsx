@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { X } from 'lucide-react'
 import { parseAmount, placeName, type Place, type ReliefData } from '../lib/relief'
+import { useLang } from '../lib/i18n'
 import './relief.css'
 
 export const BUDGETS = [250_000, 1_000_000, 5_000_000]
@@ -28,6 +29,7 @@ type Props = {
 
 /** Equity & Relief Priorities: where modeled flooding and social vulnerability overlap for the storm on screen. */
 export default function ReliefPanel({ data, places, budget, onBudget, focus, onFocus, highlighted, onHighlight, onLocate, onCollapse }: Props) {
+  const { t } = useLang()
   const custom = !BUDGETS.includes(budget)
   const [amount, setAmount] = useState(custom ? budget.toLocaleString('en-US') : '')
   const [invalid, setInvalid] = useState(false)
@@ -44,28 +46,27 @@ export default function ReliefPanel({ data, places, budget, onBudget, focus, onF
   return (
     <aside className="sim-panel relief-panel">
       <header className="sim-layer-header">
-        <h2 id="relief-panel-title">Equity &amp; Relief Priorities</h2>
-        <button type="button" onClick={onCollapse} aria-label="Close Equity and Relief Priorities"><X size={18} /></button>
+        <h2 id="relief-panel-title">{t.relTitle}</h2>
+        <button type="button" onClick={onCollapse} aria-label={t.relClose}><X size={18} /></button>
       </header>
       <div className="relief-body">
         <p className="relief-lede">
-          Two neighborhoods can experience similar flooding but face very different barriers to recovery. This ranks the census
-          tracts where modeled flooding and social vulnerability overlap and splits a relief budget across them.
+          {t.relLede}
         </p>
 
-        <div className="relief-choice" role="group" aria-label="Relief budget">
+        <div className="relief-choice" role="group" aria-label={t.relBudget}>
           {BUDGETS.map((b) => (
             <button key={b} type="button" aria-pressed={b === budget} onClick={() => { setAmount(''); setInvalid(false); onBudget(b) }}>{money(b)}</button>
           ))}
         </div>
         <label className={`relief-amount${custom ? ' is-active' : ''}`}>
-          <span>Other amount</span>
+          <span>{t.relOther}</span>
           <span className="relief-amount-field">
             <span aria-hidden="true">$</span>
             <input
               inputMode="decimal"
               autoComplete="off"
-              placeholder="e.g. 750,000"
+              placeholder={t.relPlaceholder}
               value={amount}
               aria-invalid={invalid || undefined}
               aria-describedby={invalid ? 'relief-amount-error' : undefined}
@@ -75,25 +76,24 @@ export default function ReliefPanel({ data, places, budget, onBudget, focus, onF
             />
           </span>
         </label>
-        {invalid && <p id="relief-amount-error" className="relief-error" role="alert">Enter an amount from $1,000, like 750,000 or 2.5m.</p>}
-        <div className="relief-choice" role="group" aria-label="Who to reach first">
-          <button type="button" aria-pressed={focus === 'need'} onClick={() => onFocus('need')}>Most in need</button>
-          <button type="button" aria-pressed={focus === 'people'} onClick={() => onFocus('people')}>Most people</button>
+        {invalid && <p id="relief-amount-error" className="relief-error" role="alert">{t.relInvalid}</p>}
+        <div className="relief-choice" role="group" aria-label={t.relWho}>
+          <button type="button" aria-pressed={focus === 'need'} onClick={() => onFocus('need')}>{t.relNeed}</button>
+          <button type="button" aria-pressed={focus === 'people'} onClick={() => onFocus('people')}>{t.relPeople}</button>
         </div>
 
         {!data ? (
-          <p className="relief-empty">Neighbourhood data isn’t available for this area.</p>
+          <p className="relief-empty">{t.relNoData}</p>
         ) : places === null ? (
-          <p className="relief-empty">Run a storm to see which places to prioritize.</p>
+          <p className="relief-empty">{t.relRunFirst}</p>
         ) : places.length === 0 ? (
-          <p className="relief-empty">This storm doesn’t flood homes here, so no place is prioritized yet.</p>
+          <p className="relief-empty">{t.relNoFlood}</p>
         ) : (
           <>
           <p className="relief-assumption">
-            <strong>Estimated residents exposed</strong> is a tract-level proxy: each census tract’s population is spread evenly
-            across its mapped buildings. It is not a household count.
+            <strong>{t.relAssumptionLead}</strong>{t.relAssumption}
           </p>
-          <ol className="relief-places" aria-label={`Top places for ${money(budget)}`}>
+          <ol className="relief-places" aria-label={t.relTop(money(budget))}>
             {places.map((p) => (
               <li key={p.tract.geoid}>
                 <button
@@ -107,10 +107,10 @@ export default function ReliefPanel({ data, places, budget, onBudget, focus, onF
                   <span className="relief-place">
                     <strong>
                       {placeName(p.tract)}
-                      {repeated.has(placeName(p.tract)) && <em> · {p.tract.label.replace('Tract', 'tract')}</em>}
+                      {repeated.has(placeName(p.tract)) && <em> · {p.tract.label.replace('Tract', t.relTract)}</em>}
                     </strong>
                     <small>
-                      ≈{count(p.needs.flooded)} est. residents exposed{p.reasons.length ? ` · ${p.reasons.join(', ')}` : ''}
+                      {t.relExposed(count(p.needs.flooded))}{p.reasons.length ? ` · ${p.reasons.map((r) => t.reasons[r] ?? r).join(', ')}` : ''}
                     </small>
                   </span>
                   <span className="relief-dollars">{money(p.dollars)}</span>
@@ -122,17 +122,12 @@ export default function ReliefPanel({ data, places, budget, onBudget, focus, onF
         )}
 
         <p className="relief-note">
-          Uses this storm’s modeled flooding, 2022 census data and the CDC Social Vulnerability Index. An exploratory starting
-          point to check with local groups, not a needs assessment.
+          {t.relNote}
         </p>
         {data && (
           <details className="relief-how">
-            <summary>How it’s worked out</summary>
-            <p>
-              Each tract counts its estimated residents in flooded buildings (more than 15 cm of modeled water), plus extra
-              weight for people in deep water, without a car, or older or disabled and without modeled hospital access. “Most in need” gives more weight to places that rank high on the
-              CDC Social Vulnerability Index. The budget is split in proportion across the top five places.
-            </p>
+            <summary>{t.relHow}</summary>
+            <p>{t.relHowBody}</p>
             <ul>
               {data.sources.map((s) => (
                 <li key={s.name}><a href={s.url} target="_blank" rel="noreferrer">{s.name}</a></li>

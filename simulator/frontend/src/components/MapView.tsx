@@ -30,6 +30,7 @@ import { fitEventTrack } from '../lib/trackCamera'
 import { ROAD_WATER } from './roadWaterExtension'
 import { stormMapLayers } from './stormMapLayers'
 import type { Place } from '../lib/relief'
+import { buildingRing } from '../lib/home'
 
 // Ground: USGS The National Map orthoimagery (public domain, no key; ~2 m/px over the US at z16).
 // Toned down so flood depth, routes and closures stay readable on top of it.
@@ -101,6 +102,13 @@ type Props = {
   relief?: { places: Place[]; highlighted: string | null; locate: { geoid: string; n: number } | null } | null
   /** False until the user picks a starting point: the route, start pin and moving dot stay hidden. */
   showRoute?: boolean
+  /** "Check my home": map taps select a building instead of placing a route pin. */
+  pickingHome?: boolean
+  /** Building index under the tap (deck.gl picking), or null, plus the ground point for a fallback. */
+  onPickHome?: (index: number | null, lonlat: LonLat) => void
+  homeBuilding?: number | null
+  /** Recentre the camera on this point; `n` changes for each request so the same place can be revisited. */
+  flyTo?: { lon: number; lat: number; n: number } | null
 }
 
 function useDecodedImage(url?: string) {
@@ -120,7 +128,7 @@ function useDecodedImage(url?: string) {
   return decoded && decoded.url === url ? decoded.image : null
 }
 
-function MapView({ meta, roads, buildings, result, buildingMode, showWater, storm, onPick, eventTrack = NO_TRACK, pickingTrack = false, relief = null, showRoute = true, pickingRoute, tripStart, tripEnd, routeResult }: Props) {
+function MapView({ meta, roads, buildings, result, buildingMode, showWater, storm, onPick, eventTrack = NO_TRACK, pickingTrack = false, relief = null, showRoute = true, pickingRoute, tripStart, tripEnd, routeResult, pickingHome = false, onPickHome, homeBuilding = null, flyTo = null }: Props) {
   const deckRef = useRef<DeckGLRef>(null)
   const surface = useRef<HTMLDivElement>(null)
   const pointers = useRef(new Set<number>())
@@ -172,7 +180,13 @@ function MapView({ meta, roads, buildings, result, buildingMode, showWater, stor
     const y = (event.clientY - bounds.top) * viewport.height / bounds.height
     // Keep pins on the ground even when the tap lands on a building roof.
     const [lon, lat] = viewport.unproject([x, y], { targetZ: 0 })
-    if (Number.isFinite(lon) && Number.isFinite(lat)) onPick([lon, lat])
+    if (!Number.isFinite(lon) || !Number.isFinite(lat)) return
+    if (pickingHome && onPickHome) {
+      const hit = renderer.pickObject({ x, y, radius: 3, layerIds: ['buildings'] })
+      onPickHome(hit && hit.index >= 0 ? hit.index : null, [lon, lat])
+      return
+    }
+    onPick([lon, lat])
   }
 
   const [view, setView] = useState<ViewState>(meta.region.view)
@@ -189,6 +203,10 @@ function MapView({ meta, roads, buildings, result, buildingMode, showWater, stor
     observer.observe(map)
     return () => observer.disconnect()
   }, [eventTrack, pickingTrack])
+  useEffect(() => {
+    if (!flyTo) return
+    setView((v) => ({ ...v, longitude: flyTo.lon, latitude: flyTo.lat, zoom: Math.max(v.zoom, 16) }))
+  }, [flyTo])
   // Bring the recommended places (or the one picked in the list) into view beside the panel.
   const reliefRef = useRef(relief)
   reliefRef.current = relief
@@ -440,6 +458,22 @@ function MapView({ meta, roads, buildings, result, buildingMode, showWater, stor
     ]
   }, [relief])
 
+  const homeLayer = useMemo(() => {
+    if (homeBuilding === null || homeBuilding < 0 || homeBuilding >= buildings.mesh.length) return null
+    const ring = buildingRing(buildings.mesh.attributes.getPolygon.value, buildings.mesh.startIndices, homeBuilding)
+    return new PolygonLayer<{ ring: [number, number][] }>({
+      id: 'home-building',
+      data: [{ ring }],
+      getPolygon: (d) => d.ring,
+      extruded: true,
+      wireframe: true,
+      getElevation: buildings.h[homeBuilding] + 0.6,
+      getFillColor: [250, 204, 21, 70],
+      getLineColor: [253, 224, 71, 255],
+      lineWidthMinPixels: 2,
+      pickable: false,
+    })
+  }, [homeBuilding, buildings])
   const markerLayers = useMemo(() => {
     const hospitals = meta.hospitals.map((h) => ({ ...h, active: h.id === selectedHospital }))
     const dest = !tripEnd && showRoute ? routeResult?.route.dest : undefined
@@ -550,13 +584,14 @@ function MapView({ meta, roads, buildings, result, buildingMode, showWater, stor
       viewState={view}
       onViewStateChange={({ viewState }) => setView(viewState as ViewState)}
       controller={{ inertia: 250 }}
-      getCursor={({ isDragging }) => isDragging ? 'grabbing' : (pickingTrack || pickingRoute) ? 'crosshair' : 'grab'}
+      getCursor={({ isDragging }) => isDragging ? 'grabbing' : (pickingTrack || pickingRoute || pickingHome) ? 'crosshair' : 'grab'}
       onInteractionStateChange={({ isDragging }) => { if (isDragging) groundTap.current = null }}
       onAfterRender={afterRender}
       layers={[
         openingStage > 0 && baseLayers.water,
         openingStage > 0 && baseLayers.roadLayer,
         baseLayers.bldLayer,
+        homeLayer,
         openingStage > 1 && reliefLayers[0],
         openingStage > 1 && routeLayers,
         openingStage > 1 && markerLayers,

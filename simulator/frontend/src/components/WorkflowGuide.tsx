@@ -1,15 +1,16 @@
 import { X } from 'lucide-react'
+import { useLang, type Dict } from '../lib/i18n'
 import './workflowGuide.css'
 
 export type GuideStep = 'storm' | 'simulate' | 'access' | 'relief'
 
-type Step = { id: GuideStep; title: string; detail: string }
+type Step = { id: GuideStep; title: keyof Dict; detail: keyof Dict }
 
 const STEPS: Step[] = [
-  { id: 'storm', title: 'Design a storm', detail: 'Choose its path, rainfall, duration and drainage conditions.' },
-  { id: 'simulate', title: 'Simulate community impact', detail: 'Watch road segments and buildings change as the scenario builds.' },
-  { id: 'access', title: 'Inspect emergency access', detail: 'See which buildings lose modeled access to the selected hospital.' },
-  { id: 'relief', title: 'Prioritize relief', detail: 'Compare affected census tracts using social vulnerability indicators.' },
+  { id: 'storm', title: 'stepStormTitle', detail: 'stepStormDetail' },
+  { id: 'simulate', title: 'stepSimulateTitle', detail: 'stepSimulateDetail' },
+  { id: 'access', title: 'stepAccessTitle', detail: 'stepAccessDetail' },
+  { id: 'relief', title: 'stepReliefTitle', detail: 'stepReliefDetail' },
 ]
 
 type Props = {
@@ -22,11 +23,12 @@ type Props = {
 
 /** The four-step path through the simulator, shown over the map until dismissed. */
 export default function WorkflowGuide({ hidden, unavailable, onStep, onDismiss }: Props) {
+  const { t } = useLang()
   return (
     <section className="sim-guide" aria-labelledby="sim-guide-title" hidden={hidden}>
       <header>
-        <h2 id="sim-guide-title">Explore a flood in four steps</h2>
-        <button type="button" onClick={onDismiss} aria-label="Hide the four-step guide" title="Hide guide">
+        <h2 id="sim-guide-title">{t.guideTitle}</h2>
+        <button type="button" onClick={onDismiss} aria-label={t.guideHide} title={t.guideHideShort}>
           <X size={16} aria-hidden="true" />
         </button>
       </header>
@@ -38,8 +40,8 @@ export default function WorkflowGuide({ hidden, unavailable, onStep, onDismiss }
               <button type="button" id={`sim-guide-${step.id}`} disabled={Boolean(blocked)} onClick={() => onStep(step.id)}>
                 <span className="sim-guide-n" aria-hidden="true">{i + 1}</span>
                 <span>
-                  <strong>{step.title}</strong>
-                  <small>{blocked ?? step.detail}</small>
+                  <strong>{t[step.title] as string}</strong>
+                  <small>{blocked ?? (t[step.detail] as string)}</small>
                 </span>
               </button>
             </li>

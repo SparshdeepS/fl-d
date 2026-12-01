@@ -107,6 +107,7 @@ button,select,input { font:inherit; } button { cursor:pointer; } button:disabled
 .storm-event ol { list-style:decimal; padding-left:1.25rem; }
 .storm-event button, .storm-draw button { display:flex; align-items:center; justify-content:center; gap:6px; border:1px solid var(--sim-rule); padding:6px 9px; }
 .storm-event button:hover, .storm-draw button:hover { background:var(--sim-raised); }
+.storm-event button:disabled { opacity:.6; cursor:progress; } .storm-event .storm-event-error { color:#fda4af; }
 .storm-areas { border-collapse:collapse; font-variant-numeric:tabular-nums; font-size:12px; }
 .storm-areas :is(th,td) { text-align:right; padding:5px 3px; border-bottom:1px solid var(--sim-rule); font-weight:400; }
 .storm-areas th:first-child { text-align:left; }

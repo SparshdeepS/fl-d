@@ -16,6 +16,7 @@ import {
 } from 'lucide-react'
 import type { Meta, Scenario } from '../lib/api'
 import type { ReactNode } from 'react'
+import { DURATION_RANGE, RAIN_RANGE } from '../lib/forecast'
 import { Panel, SectionTitle, Slider } from './ui'
 
 const PRESET_ICON: Record<string, LucideIcon> = {
@@ -109,8 +110,8 @@ export default function ControlPanel({ meta, weatherLabel, controls, preset, onC
               icon={CloudRain}
               label="Rainfall"
               value={controls.rain}
-              min={0}
-              max={200}
+              min={RAIN_RANGE.min}
+              max={RAIN_RANGE.max}
               step={1}
               display={`${controls.rain.toFixed(0)} mm/h`}
               sub={`${(controls.rain / 25.4).toFixed(1)} in/h`}
@@ -121,8 +122,8 @@ export default function ControlPanel({ meta, weatherLabel, controls, preset, onC
               icon={Hourglass}
               label="Duration"
               value={controls.duration}
-              min={0.25}
-              max={24}
+              min={DURATION_RANGE.min}
+              max={DURATION_RANGE.max}
               step={0.25}
               display={`${controls.duration.toFixed(controls.duration < 10 ? 2 : 1).replace(/\.?0+$/, '')} h`}
               sub={`${(total / 25.4).toFixed(1)} in total`}

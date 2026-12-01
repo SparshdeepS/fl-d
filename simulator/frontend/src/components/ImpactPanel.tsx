@@ -18,12 +18,18 @@ import {
   Waves,
 } from 'lucide-react'
 import type { LonLat, Meta, RouteComparison, SimRequest, SimResult } from '../lib/api'
+import type { Needs, ReliefTract } from '../lib/relief'
+import { useLang } from '../lib/i18n'
+import SdgPanel from './SdgPanel'
 import StormPlanning from './StormPlanning'
 import { Kpi, Panel, SectionTitle, Segmented, Select } from './ui'
 
 type Props = {
   meta: Meta
   result: SimResult | null
+  tracts: ReliefTract[] | null
+  needs: Needs[] | null
+  buildingTracts: Int16Array | null
   request: SimRequest | null
   vehicle: string
   onVehicle: (v: string) => void
@@ -40,44 +46,45 @@ type Props = {
 const fmtMin = (s: number) => `${(s / 60).toFixed(1)} min`
 const fmtKm = (m: number) => `${(m / 1000).toFixed(1)} km`
 
-export default function ImpactPanel({ meta, result, request, vehicle, onVehicle, hospital, onHospital, dest, onDest, tripEnd, onTripEnd, onPickEndpoint, onCollapse }: Props) {
+export default function ImpactPanel({ meta, result, tracts, needs, buildingTracts, request, vehicle, onVehicle, hospital, onHospital, dest, onDest, tripEnd, onTripEnd, onPickEndpoint, onCollapse }: Props) {
+  const { t } = useLang()
   const s = result?.stats
   const hasStart = Boolean(dest.id || dest.lonlat)
   const r = hasStart ? (tripEnd ? result?.trip : result?.route) : undefined
-  const startName = dest.lonlat ? 'Start pin' : meta.neighborhoods.find(point => point.id === dest.id)?.name ?? 'Start'
+  const startName = dest.lonlat ? t.impStartPin : meta.neighborhoods.find(point => point.id === dest.id)?.name ?? t.impStart
   const namedEnd = tripEnd && meta.neighborhoods.find(point => point.lon === tripEnd[0] && point.lat === tripEnd[1])
   const endName = tripEnd
-    ? (namedEnd ? namedEnd.name : 'Destination pin')
-    : meta.hospitals.find(point => point.id === hospital)?.name ?? 'Selected hospital'
-  const vehLabel = meta.vehicles[vehicle]?.label.toLowerCase() ?? vehicle
+    ? (namedEnd ? namedEnd.name : t.impDestPin)
+    : meta.hospitals.find(point => point.id === hospital)?.name ?? t.impSelectedHospital
+  const vehLabel = t.vehNames[vehicle] ?? meta.vehicles[vehicle]?.label.toLowerCase() ?? vehicle
   return (
     <Panel>
       <header className="flex items-center justify-between border-b border-white/[0.06] px-3.5 py-2.5">
-        <h2 id="impact-panel-title" className="text-[15px] font-semibold text-white">Impact &amp; routing</h2>
+        <h2 id="impact-panel-title" className="text-[15px] font-semibold text-white">{t.impTitle}</h2>
         <button
           type="button"
           onClick={onCollapse}
           className="grid h-7 w-7 place-items-center rounded-lg text-slate-400 hover:bg-white/[0.06] hover:text-white"
-          aria-label="Collapse impact panel"
-          title="Collapse"
+          aria-label={t.impCollapse}
+          title={t.impCollapseShort}
         >
           <PanelRightClose className="h-4 w-4" />
         </button>
       </header>
       <div className="space-y-4 overflow-y-auto px-3.5 py-3">
         <section>
-          <SectionTitle icon={Route}>Modeled route</SectionTitle>
+          <SectionTitle icon={Route}>{t.impRoute}</SectionTitle>
           <div className="space-y-2">
-            <p className="px-1 text-[12px] font-semibold text-cyan-200">From · Starting point</p>
-            <Select icon={MapPin} label="Starting point" value={dest.id ?? (dest.lonlat ? 'custom' : '')} onChange={onDest}>
+            <p className="px-1 text-[12px] font-semibold text-cyan-200">{t.impFrom}</p>
+            <Select icon={MapPin} label={t.impStartLabel} value={dest.id ?? (dest.lonlat ? 'custom' : '')} onChange={onDest}>
               {!hasStart && (
                 <option value="" disabled className="bg-slate-900">
-                  Choose a starting point
+                  {t.impChooseStart}
                 </option>
               )}
               {dest.lonlat && (
                 <option value="custom" className="bg-slate-900">
-                  Dropped pin ({dest.lonlat[1].toFixed(4)}, {dest.lonlat[0].toFixed(4)})
+                  {t.impDroppedPin} ({dest.lonlat[1].toFixed(4)}, {dest.lonlat[0].toFixed(4)})
                 </option>
               )}
               {meta.neighborhoods.map((n) => (
@@ -86,9 +93,9 @@ export default function ImpactPanel({ meta, result, request, vehicle, onVehicle,
                 </option>
               ))}
             </Select>
-            <button type="button" className="route-pick-start" onClick={() => onPickEndpoint('start')}><MapPin size={16} aria-hidden="true" /> Choose starting point on map</button>
-            <p className="px-1 text-[12px] font-semibold text-rose-200">To · Destination</p>
-            <Select icon={Hospital} label="Destination" value={tripEnd ? (namedEnd ? `place:${namedEnd.id}` : 'trip-pin') : hospital} onChange={id => {
+            <button type="button" className="route-pick-start" onClick={() => onPickEndpoint('start')}><MapPin size={16} aria-hidden="true" /> {t.impPickStart}</button>
+            <p className="px-1 text-[12px] font-semibold text-rose-200">{t.impTo}</p>
+            <Select icon={Hospital} label={t.impDestLabel} value={tripEnd ? (namedEnd ? `place:${namedEnd.id}` : 'trip-pin') : hospital} onChange={id => {
               if (id === 'trip-pin') return
               if (id.startsWith('place:')) {
                 const point = meta.neighborhoods.find(candidate => candidate.id === id.slice(6))
@@ -98,113 +105,114 @@ export default function ImpactPanel({ meta, result, request, vehicle, onVehicle,
                 onHospital(id)
               }
             }}>
-              {tripEnd && !namedEnd && <option value="trip-pin">Destination pin ({tripEnd[1].toFixed(4)}, {tripEnd[0].toFixed(4)})</option>}
-              <optgroup label="Emergency facilities">
+              {tripEnd && !namedEnd && <option value="trip-pin">{t.impDestPin} ({tripEnd[1].toFixed(4)}, {tripEnd[0].toFixed(4)})</option>}
+              <optgroup label={t.impFacilities}>
                 {meta.hospitals.map(point => <option key={point.id} value={point.id}>{point.name}</option>)}
               </optgroup>
-              <optgroup label="Places in this area">
+              <optgroup label={t.impPlaces}>
                 {meta.neighborhoods.map(point => <option key={point.id} value={`place:${point.id}`}>{point.name}</option>)}
               </optgroup>
             </Select>
-            <button type="button" className="route-pick-start" onClick={() => onPickEndpoint('end')}><MapPin size={16} aria-hidden="true" /> Choose destination on map</button>
+            <button type="button" className="route-pick-start" onClick={() => onPickEndpoint('end')}><MapPin size={16} aria-hidden="true" /> {t.impPickEnd}</button>
             {tripEnd && <div className="space-y-1">
-              <p className="text-xs text-slate-300">Choose the facility used for hospital access and infrastructure comparisons.</p>
-              <Select icon={Hospital} label="Facility for access analysis" value={hospital} onChange={onHospital}>
+              <p className="text-xs text-slate-300">{t.impFacilityHelp}</p>
+              <Select icon={Hospital} label={t.impFacilityLabel} value={hospital} onChange={onHospital}>
                 {meta.hospitals.map(point => <option key={point.id} value={point.id}>{point.name}</option>)}
               </Select>
             </div>}
             <p className="flex items-center gap-1.5 px-1 text-[11px] text-slate-500">
-              <MousePointerClick className="h-3.5 w-3.5" /> Select a starting point and destination to calculate a modeled route.
+              <MousePointerClick className="h-3.5 w-3.5" /> {t.impSelectHint}
             </p>
             <Segmented
               value={vehicle}
               onChange={onVehicle}
               options={[
-                { value: 'sedan', label: 'Car', icon: Car, hint: '15 cm' },
-                { value: 'ambulance', label: 'Ambulance', icon: Ambulance, hint: '30 cm' },
-                { value: 'truck', label: 'Rescue', icon: Truck, hint: '75 cm' },
+                { value: 'sedan', label: t.vehCar, icon: Car, hint: '15 cm' },
+                { value: 'ambulance', label: t.vehAmbulance, icon: Ambulance, hint: '30 cm' },
+                { value: 'truck', label: t.vehRescue, icon: Truck, hint: '75 cm' },
               ]}
             />
             {!hasStart ? (
               <p role="status" className="rounded-xl border border-white/[0.08] bg-white/[0.02] p-3 text-[12px] leading-snug text-slate-300">
-                No route yet. Drop a pin on the map or choose a starting point to plan a route to your destination.
+                {t.impNoRoute}
               </p>
-            ) : r ? <RouteStatus r={r} vehLabel={vehLabel} startName={startName} endName={endName} /> : !result && <p role="status" className="px-1 text-[12px] text-emerald-200">Calculating route and estimated travel time…</p>}
-            {tripEnd && result?.trip && <p className="text-xs text-slate-400">Road network snaps · start {result.trip.start_snap_m} m · destination {result.trip.end_snap_m} m</p>}
-            {tripEnd && hasStart && result && !result.trip && <p role="status" className="text-xs text-slate-300">This simulator server does not support two-point routes yet.</p>}
+            ) : r ? <RouteStatus r={r} vehLabel={vehLabel} startName={startName} endName={endName} /> : !result && <p role="status" className="px-1 text-[12px] text-emerald-200">{t.impCalculating}</p>}
+            {tripEnd && result?.trip && <p className="text-xs text-slate-400">{t.impSnaps(result.trip.start_snap_m, result.trip.end_snap_m)}</p>}
+            {tripEnd && hasStart && result && !result.trip && <p role="status" className="text-xs text-slate-300">{t.impNoTrip}</p>}
           </div>
         </section>
 
         <section>
-          <SectionTitle icon={Waves}>Scenario impact</SectionTitle>
+          <SectionTitle icon={Waves}>{t.impScenario}</SectionTitle>
           {result?.warnings?.map(warning => <p key={warning} className="mb-2 text-sm text-amber-200">{warning}</p>)}
           <div className="grid grid-cols-2 gap-2">
             <Kpi
               icon={Waves}
-              label="Road segments flagged as flooded"
+              label={t.kpiFlooded}
               tone={s && s.roads.flooded_pct > 5 ? 'water' : 'neutral'}
               value={s ? s.roads.flooded_km.toFixed(0) : '–'}
               unit="km"
-              sub={s ? `${s.roads.flooded_pct}% of ${s.roads.total_km.toFixed(0)} km · lowest point >15 cm` : ' '}
+              sub={s ? t.kpiFloodedSub(s.roads.flooded_pct, s.roads.total_km.toFixed(0)) : ' '}
             />
             <Kpi
               icon={Ban}
-              label={`Road segments closed to ${vehicle === 'sedan' ? 'cars' : vehicle === 'truck' ? 'trucks' : 'ambulances'}`}
+              label={t.kpiClosed(vehicle as 'sedan' | 'truck' | 'ambulance')}
               tone={s && s.roads.impassable_km > 0.5 ? 'danger' : 'neutral'}
               value={s ? s.roads.impassable_km.toFixed(1) : '–'}
               unit="km"
-              sub={s ? `${s.roads.impassable_pct}% of network` : ' '}
+              sub={s ? t.kpiClosedSub(s.roads.impassable_pct) : ' '}
             />
             <Kpi
               icon={Building2}
-              label="Building footprints with elevated modeled depth"
+              label={t.kpiBuildings}
               tone={s && s.buildings.flooded > 0 ? 'water' : 'neutral'}
               value={s ? s.buildings.flooded.toLocaleString() : '–'}
-              sub={s ? `>15 cm · ${s.buildings.severe.toLocaleString()} over 50 cm` : ' '}
+              sub={s ? t.kpiBuildingsSub(s.buildings.severe.toLocaleString()) : ' '}
             />
             <Kpi
               icon={Siren}
-              label="Buildings without modeled access to selected hospital"
+              label={t.kpiCutOff}
               tone={s && s.access.cut_off > 0 ? 'danger' : 'neutral'}
               value={s ? s.access.cut_off.toLocaleString() : '–'}
-              unit="bldgs"
+              unit={t.unitBldgs}
               sub={
                 s && s.access.median_min !== null
-                  ? `median response ${s.access.median_min} min (dry ${s.access.median_min_dry ?? "—"})`
+                  ? t.kpiMedian(s.access.median_min, String(s.access.median_min_dry ?? '—'))
                   : ' '
               }
             />
           </div>
           {s?.access.newly_cut_off !== undefined && <p className="mt-2 text-xs text-slate-300">
-            {s.access.newly_cut_off.toLocaleString()} newly cut off · {s.access.cut_off_dry?.toLocaleString()} already cut off in dry weather
+            {t.impNewly(s.access.newly_cut_off.toLocaleString(), s.access.cut_off_dry?.toLocaleString() ?? '—')}
           </p>}
           <p className="mt-2 px-1 text-[10.5px] leading-snug text-slate-500">
-            Each road segment and building footprint is scored by the modeled depth at its lowest point. Flagged segments
-            count at full length, so these figures are not a measured submerged length or area.
+            {t.impMethod}
           </p>
           {s && (
             <div className="mt-2 flex items-center justify-between rounded-lg bg-white/[0.025] px-3 py-1.5 font-mono text-[11px] text-slate-400">
               <span>
-                flooded area <span className="text-slate-200">{s.area_km2} km²</span>
+                {t.impArea} <span className="text-slate-200">{s.area_km2} km²</span>
               </span>
               <span>
-                max depth <span className="text-slate-200">{s.max_depth_m} m</span>
+                {t.impMaxDepth} <span className="text-slate-200">{s.max_depth_m} m</span>
               </span>
             </div>
           )}
         </section>
 
+        <SdgPanel tracts={tracts} needs={needs} summary={s ?? null} regionId={meta.region.id} request={request} buildingTracts={buildingTracts} />
+
         {result?.spatial && <details className="storm-event" open>
-          <summary>Most exposed areas</summary>
+          <summary>{t.expTitle}</summary>
           <div>
-            <p>Length of road segments flagged as flooded (lowest point over 15 cm), grouped by the nearest named place. Building footprints use the same depth threshold.</p>
+            <p>{t.expNote}</p>
             {result.spatial.areas.some(a => a.flooded_road_km > 0 || a.affected_buildings > 0) ?
               <table className="storm-areas">
-                <thead><tr><th>Near</th><th>Flagged km</th><th>Buildings</th></tr></thead>
+                <thead><tr><th>{t.expNear}</th><th>{t.expKm}</th><th>{t.expBuildings}</th></tr></thead>
                 <tbody>{result.spatial.areas.filter(a => a.flooded_road_km > 0 || a.affected_buildings > 0).map(a =>
                   <tr key={a.name}><th scope="row">{a.name}</th><td>{a.flooded_road_km.toFixed(1)}</td><td>{a.affected_buildings.toLocaleString()}</td></tr>
                 )}</tbody>
-              </table> : <p>No streets or buildings reached the flood threshold in this run.</p>}
+              </table> : <p>{t.expNone}</p>}
           </div>
         </details>}
 
@@ -212,8 +220,8 @@ export default function ImpactPanel({ meta, result, request, vehicle, onVehicle,
 
         {s && s.hotspots.length > 0 && (
           <section>
-            <SectionTitle icon={TriangleAlert}>Streets with the most flooding</SectionTitle>
-            <p className="mb-2 text-[11px] text-slate-400">Length of flagged segments and maximum modeled water depth. The model estimates exposure and passability. Structural failure and event likelihood are outside its scope.</p>
+            <SectionTitle icon={TriangleAlert}>{t.hotTitle}</SectionTitle>
+            <p className="mb-2 text-[11px] text-slate-400">{t.hotNote}</p>
             <ul className="space-y-1.5">
               {s.hotspots.map((h) => {
                 const maxKm = s.hotspots[0].flooded_km || 1
@@ -247,6 +255,7 @@ export default function ImpactPanel({ meta, result, request, vehicle, onVehicle,
 }
 
 function RouteStatus({ r, vehLabel, startName, endName }: { r: RouteComparison; vehLabel: string; startName: string; endName: string }) {
+  const { t } = useLang()
   if (r.status === 'blocked') {
     return (
       <div className="rounded-xl border border-rose-500/40 bg-rose-500/10 p-3">
@@ -255,13 +264,13 @@ function RouteStatus({ r, vehLabel, startName, endName }: { r: RouteComparison; 
             <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-rose-400 opacity-70" />
             <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-rose-500" />
           </span>
-          No available modeled route
+          {t.rtNone}
         </div>
         <p className="mt-1 text-[12px] leading-snug text-rose-100/80">
-          No modeled trip from {startName} to {endName} by {vehLabel}.{' '}
-          {r.blocked.length > 0 && `${r.blocked.length} segments of the usual route are under water.`}
+          {t.rtNoTrip(startName, endName, vehLabel)}{' '}
+          {r.blocked.length > 0 && t.rtUnderWater(r.blocked.length)}
         </p>
-        {r.dry && <p className="mt-1.5 font-mono text-[11px] text-rose-200/60">dry-weather trip: {fmtMin(r.dry.time_s)}</p>}
+        {r.dry && <p className="mt-1.5 font-mono text-[11px] text-rose-200/60">{t.rtDryTrip}: {fmtMin(r.dry.time_s)}</p>}
       </div>
     )
   }
@@ -274,29 +283,30 @@ function RouteStatus({ r, vehLabel, startName, endName }: { r: RouteComparison; 
       <div className="flex items-center justify-between">
         <span className={`flex items-center gap-2 text-[13px] font-semibold ${detour ? 'text-amber-200' : 'text-emerald-200'}`}>
           {detour ? <TriangleAlert className="h-4 w-4" /> : <ShieldCheck className="h-4 w-4" />}
-          {detour ? 'Fastest available detour' : 'Fastest available route'}
+          {detour ? t.rtDetour : t.rtRoute}
         </span>
-        <span className="font-mono text-[15px] font-semibold tabular-nums text-white">{fmtMin(cur.time_s)} est.</span>
+        <span className="font-mono text-[15px] font-semibold tabular-nums text-white">{fmtMin(cur.time_s)} {t.rtEst}</span>
       </div>
-      <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-2 gap-y-1 text-[11px] text-slate-300"><dt className="font-semibold text-cyan-200">From</dt><dd>{startName}</dd><dt className="font-semibold text-rose-200">To</dt><dd>{endName}</dd></dl>
-      <p className="mt-1 text-[10px] text-slate-400">Scenario estimate; excludes live traffic and assumes two-way travel.</p>
+      <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-2 gap-y-1 text-[11px] text-slate-300"><dt className="font-semibold text-cyan-200">{t.rtFrom}</dt><dd>{startName}</dd><dt className="font-semibold text-rose-200">{t.rtTo}</dt><dd>{endName}</dd></dl>
+      <p className="mt-1 text-[10px] text-slate-400">{t.rtCaveat}</p>
       <div className="mt-1 flex justify-between font-mono text-[11px] text-slate-400">
         <span>{fmtKm(cur.length_m)}</span>
         {r.dry && (
           <span>
-            dry {fmtMin(r.dry.time_s)} ·{' '}
+            {t.rtDry} {fmtMin(r.dry.time_s)} ·{' '}
             <span className={r.delay_s && r.delay_s > 20 ? 'text-amber-300' : ''}>+{((r.delay_s ?? 0) / 60).toFixed(1)} min</span>
           </span>
         )}
       </div>
       {detour && r.blocked.length > 0 && (
-        <p className="mt-1 text-[11.5px] text-amber-100/70">Avoiding {r.blocked.length} flooded segments of the usual route.</p>
+        <p className="mt-1 text-[11.5px] text-amber-100/70">{t.rtAvoiding(r.blocked.length)}</p>
       )}
     </div>
   )
 }
 
 function ModelCard({ meta, result }: { meta: Meta; result: SimResult | null }) {
+  const { t } = useLang()
   const [open, setOpen] = useState(false)
   const m = meta.model
   const f1 = m.classification.find((c) => c.threshold_m === 0.3)?.f1 ?? 0
@@ -305,7 +315,7 @@ function ModelCard({ meta, result }: { meta: Meta; result: SimResult | null }) {
       <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className="flex w-full items-center justify-between px-3 py-2.5 text-left">
         <span className="flex items-center gap-2 text-[12px] font-semibold text-slate-200">
           <Brain className="h-4 w-4 shrink-0 text-violet-300" />
-          flŭd AI · XGBoost flood-depth surrogate
+          {t.mcTitle}
         </span>
         <span className="flex items-center gap-2 font-mono text-[11px] text-slate-400">
           {result && <span className="text-emerald-300">{Math.round(result.timing_ms.total)} ms</span>}
@@ -317,7 +327,7 @@ function ModelCard({ meta, result }: { meta: Meta; result: SimResult | null }) {
           ['R²', m.r2?.toFixed(3) ?? '—'],
           ['MAE', `${m.mae_cm} cm`],
           ['F1@30cm', f1.toFixed(3)],
-          ['trees', String(m.n_trees)],
+          [t.mcTrees, String(m.n_trees)],
         ].map(([k, v]) => (
           <div key={k}>
             <div className="font-mono text-[12px] font-semibold text-slate-100">{v}</div>
@@ -326,20 +336,17 @@ function ModelCard({ meta, result }: { meta: Meta; result: SimResult | null }) {
         ))}
       </div>
       <p className="border-t border-white/[0.05] px-3 py-2 text-[11px] leading-snug text-slate-400">
-        Trained to approximate a physics-inspired flood model across {m.n_train_storms.toLocaleString()} synthetic storm
-        scenarios, so scenarios can be explored interactively. These scores measure agreement with that underlying
-        simulator on held-out storms. They are not independently validated flood-prediction accuracy.
+        {t.mcBlurb(m.n_train_storms.toLocaleString())}
       </p>
       {open && (
         <div className="space-y-3 border-t border-white/[0.05] px-3 py-3 text-[11.5px] leading-relaxed text-slate-400">
           <p>
-            <span className="text-slate-200">XGBoost surrogate</span> predicting water depth at the lowest point of every
-            road segment, building footprint and 17 m ground cell. Trained on {(m.n_train_rows / 1e6).toFixed(1)}M samples
-            from {m.n_train_storms} simulated storms ({m.teacher}); scored on {(m.evaluation?.n_test_storms ?? m.n_val_storms)} synthetic storms.
-            {m.evaluation ? ` Baseline MAE: ${m.evaluation.baseline_mae_cm} cm (${m.evaluation.baseline}).` : ' This artifact reports validation scores from early stopping.'}
+            <span className="text-slate-200">XGBoost</span>{' '}
+            {t.mcDetail((m.n_train_rows / 1e6).toFixed(1), m.n_train_storms, m.teacher, m.evaluation?.n_test_storms ?? m.n_val_storms)}
+            {m.evaluation ? t.mcBaseline(m.evaluation.baseline_mae_cm, m.evaluation.baseline) : t.mcEarlyStop}
           </p>
           <div>
-            <div className="mb-1.5 text-[10.5px] font-semibold uppercase tracking-wider text-slate-500">What drives the prediction</div>
+            <div className="mb-1.5 text-[10.5px] font-semibold uppercase tracking-wider text-slate-500">{t.mcDrivers}</div>
             <div className="space-y-1">
               {m.importance.slice(0, 7).map((f) => (
                 <div key={f.feature} className="flex items-center gap-2">
@@ -353,13 +360,11 @@ function ModelCard({ meta, result }: { meta: Meta; result: SimResult | null }) {
             </div>
           </div>
           <p className="text-[10.5px] text-slate-500">
-            Terrain: USGS 3DEP lidar DEM → depression filling, flow accumulation, TWI, HAND, sea-connectivity. Roads &
-            buildings: Overture Maps (OpenStreetMap). Routing: NetworkX A* + SciPy Dijkstra. {meta.counts.road_km} km of road,{' '}
-            {meta.counts.nodes.toLocaleString()} intersections.
+            {t.mcSources(meta.counts.road_km, meta.counts.nodes.toLocaleString())}
           </p>
           {result && (
             <p className="font-mono text-[10.5px] text-slate-500">
-              last run: model {result.timing_ms.model} ms · routing {result.timing_ms.routing} ms
+              {t.mcLastRun(result.timing_ms.model, result.timing_ms.routing)}
             </p>
           )}
         </div>

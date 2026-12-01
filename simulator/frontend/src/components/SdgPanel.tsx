@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { GitCompareArrows, Globe2, Hospital, LoaderCircle, Users } from 'lucide-react'
 import { api, type SimRequest, type SimResult } from '../lib/api'
 import { decodeClosures } from '../lib/floodMapGeometry'
@@ -15,17 +15,19 @@ type Props = {
   regionId?: string
   request?: SimRequest | null
   buildingTracts?: Int16Array | null
+  /** Modeled buildings per tract; tracts with none are left out of the SDG figures. */
+  buildingCounts?: Uint32Array | null
 }
 
 const pctStr = (x: number) => `${Math.round(x * 100)}%`
 
 type Side = { affected: number | null; per100k: number | null; cut: number; impassableKm: number }
 
-function side(result: SimResult, tracts: ReliefTract[] | null, assign: Int16Array | null | undefined): Side {
+function side(result: SimResult, tracts: ReliefTract[] | null, assign: Int16Array | null | undefined, counts: Uint32Array | null | undefined): Side {
   const s = result.stats
   let affected: number | null = null, per100k: number | null = null
   if (tracts && assign && assign.length === result.buildings.length) {
-    const f = sdgFigures(tracts, tractNeeds(tracts, assign, result.buildings, result.access, decodeClosures(result.newly_cut_off_buildings_b64)))
+    const f = sdgFigures(tracts, tractNeeds(tracts, assign, result.buildings, result.access, decodeClosures(result.newly_cut_off_buildings_b64)), counts ?? undefined)
     affected = f.affected
     per100k = f.per100k
   }
@@ -35,39 +37,38 @@ function side(result: SimResult, tracts: ReliefTract[] | null, assign: Int16Arra
 // Drains-clear results by request key, kept across renders and panel reopenings.
 const cache = new Map<string, SimResult>()
 
-export default function SdgPanel({ tracts, needs, summary, regionId, request, buildingTracts }: Props) {
+export default function SdgPanel({ tracts, needs, summary, regionId, request, buildingTracts, buildingCounts }: Props) {
   const { t } = useLang()
   const ready = Boolean(summary && tracts && needs && needs.length === tracts.length)
-  const f = ready && tracts && needs ? sdgFigures(tracts, needs) : null
+  const f = ready && tracts && needs ? sdgFigures(tracts, needs, buildingCounts ?? undefined) : null
   const per100k = f?.per100k ?? null
   const cut = summary ? summary.access.newly_cut_off ?? summary.access.cut_off : null
 
-  const clearReq = request && request.clog > 0 ? { ...request, clog: 0 } : null
+  // Drains-clear what-if: the same request with clog = 0, run on demand and cached by request.
+  const clearReq = useMemo(() => (request && request.clog > 0 ? { ...request, clog: 0 } : null), [request])
   const key = clearReq && regionId ? `${regionId}:${JSON.stringify(clearReq)}` : null
-  const [wanted, setWanted] = useState<string | null>(null)
-  const [, bump] = useState(0)
+  const [open, setOpen] = useState(false)
   const [failed, setFailed] = useState<string | null>(null)
-  const inflight = useRef<AbortController | null>(null)
-  const loading = wanted !== null && wanted === key && !cache.has(key) && failed !== key
-
-  // A new storm drops the request; an open comparison follows the current storm.
+  const [, setLoaded] = useState(0)
   useEffect(() => {
-    inflight.current?.abort()
-    if (!wanted || !key || !clearReq || !regionId || cache.has(key)) return
+    if (!open || !key || !clearReq || !regionId || cache.has(key) || failed === key) return
     const controller = new AbortController()
-    inflight.current = controller
-    api.simulate(regionId, clearReq, controller.signal)
-      .then((r) => { cache.set(key, r); if (cache.size > 20) cache.delete(cache.keys().next().value!); bump((n) => n + 1) })
-      .catch(() => { if (!controller.signal.aborted) setFailed(key) })
-    return () => controller.abort()
-    // clearReq is derived from key
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, wanted !== null, regionId])
+    // Requests follow slider drags; wait for the storm to settle before asking the backend.
+    const timer = window.setTimeout(() => {
+      api.simulate(regionId, clearReq, controller.signal)
+        .then((r) => {
+          cache.set(key, r)
+          if (cache.size > 20) cache.delete(cache.keys().next().value!)
+          setLoaded((n) => n + 1)
+        })
+        .catch(() => { if (!controller.signal.aborted) setFailed(key) })
+    }, 400)
+    return () => { window.clearTimeout(timer); controller.abort() }
+  }, [open, key, clearReq, regionId, failed])
 
   const clear = key ? cache.get(key) : undefined
-  const showCompare = wanted !== null && summary
   const now: Side | null = summary ? { affected: f?.affected ?? null, per100k, cut: cut ?? 0, impassableKm: summary.roads.impassable_km } : null
-  const dry = clear ? side(clear, tracts, buildingTracts) : null
+  const dry = clear ? side(clear, tracts, buildingTracts, buildingCounts) : null
   const fmt = (v: number | null, d = 0) => (v === null ? '–' : d ? v.toFixed(d) : Math.round(v).toLocaleString())
   const avoided = now?.affected != null && dry?.affected != null ? Math.max(0, Math.round(now.affected - dry.affected)) : null
 
@@ -105,23 +106,26 @@ export default function SdgPanel({ tracts, needs, summary, regionId, request, bu
       {clearReq && regionId && summary && (
         <button
           type="button"
-          onClick={() => { setFailed(null); setWanted(wanted ? null : 'on') }}
-          aria-expanded={wanted !== null}
+          onClick={() => { setFailed(null); setOpen(!open) }}
+          aria-expanded={open}
           className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-xl border border-white/[0.08] bg-white/[0.025] px-3 py-2 text-[12px] font-semibold text-slate-200 hover:bg-white/[0.06]"
         >
           <GitCompareArrows className="h-3.5 w-3.5 text-sky-300" aria-hidden="true" />
-          {wanted ? t.sdgCompareHide : t.sdgCompare}
+          {open ? t.sdgCompareHide : t.sdgCompare}
         </button>
       )}
 
-      {clearReq && showCompare && (
+      {clearReq && open && summary && (
         <div className="mt-2 rounded-xl border border-white/[0.06] bg-white/[0.025] px-2.5 py-2" aria-live="polite">
-          {loading || (!clear && failed !== key) ? (
+          {!clear && failed !== key ? (
             <p role="status" className="flex items-center gap-1.5 text-[12px] text-slate-300">
               <LoaderCircle className="h-3.5 w-3.5 animate-spin" aria-hidden="true" /> {t.sdgCompareLoading}
             </p>
           ) : !dry || !now ? (
-            <p role="alert" className="text-[12px] text-rose-200">{t.sdgCompareError}</p>
+            <p role="alert" className="flex flex-wrap items-center gap-2 text-[12px] text-rose-200">
+              {t.sdgCompareError}
+              <button type="button" onClick={() => setFailed(null)} className="rounded-lg border border-white/[0.12] px-2 py-0.5 text-slate-200 hover:bg-white/[0.06]">{t.sdgRetry}</button>
+            </p>
           ) : (
             <>
               <table className="w-full text-[11.5px] tabular-nums">

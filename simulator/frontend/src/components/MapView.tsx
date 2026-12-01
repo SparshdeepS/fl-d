@@ -31,6 +31,7 @@ import { ROAD_WATER } from './roadWaterExtension'
 import { stormMapLayers } from './stormMapLayers'
 import type { Place } from '../lib/relief'
 import { buildingRing } from '../lib/home'
+import { useLang } from '../lib/i18n'
 
 // Ground: USGS The National Map orthoimagery (public domain, no key; ~2 m/px over the US at z16).
 // Toned down so flood depth, routes and closures stay readable on top of it.
@@ -107,8 +108,13 @@ type Props = {
   /** Building index under the tap (deck.gl picking), or null, plus the ground point for a fallback. */
   onPickHome?: (index: number | null, lonlat: LonLat) => void
   homeBuilding?: number | null
-  /** Recentre the camera on this point; `n` changes for each request so the same place can be revisited. */
-  flyTo?: { lon: number; lat: number; n: number } | null
+  /**
+   * Recentre the camera on this point; `n` changes for each request so the same place can be revisited.
+   * With `ifFar`, only move when zoomed out too far to see a single building.
+   */
+  flyTo?: { lon: number; lat: number; n: number; ifFar?: boolean } | null
+  /** Receives the camera centre as it moves, without re-rendering the app. */
+  centerRef?: { current: LonLat | null }
 }
 
 function useDecodedImage(url?: string) {
@@ -128,7 +134,8 @@ function useDecodedImage(url?: string) {
   return decoded && decoded.url === url ? decoded.image : null
 }
 
-function MapView({ meta, roads, buildings, result, buildingMode, showWater, storm, onPick, eventTrack = NO_TRACK, pickingTrack = false, relief = null, showRoute = true, pickingRoute, tripStart, tripEnd, routeResult, pickingHome = false, onPickHome, homeBuilding = null, flyTo = null }: Props) {
+function MapView({ meta, roads, buildings, result, buildingMode, showWater, storm, onPick, eventTrack = NO_TRACK, pickingTrack = false, relief = null, showRoute = true, pickingRoute, tripStart, tripEnd, routeResult, pickingHome = false, onPickHome, homeBuilding = null, flyTo = null, centerRef }: Props) {
+  const { t } = useLang()
   const deckRef = useRef<DeckGLRef>(null)
   const surface = useRef<HTMLDivElement>(null)
   const pointers = useRef(new Set<number>())
@@ -204,8 +211,13 @@ function MapView({ meta, roads, buildings, result, buildingMode, showWater, stor
     return () => observer.disconnect()
   }, [eventTrack, pickingTrack])
   useEffect(() => {
+    if (centerRef) centerRef.current = [view.longitude, view.latitude]
+  }, [centerRef, view.longitude, view.latitude])
+  useEffect(() => {
     if (!flyTo) return
-    setView((v) => ({ ...v, longitude: flyTo.lon, latitude: flyTo.lat, zoom: Math.max(v.zoom, 16) }))
+    setView((v) => (flyTo.ifFar && v.zoom >= 16
+      ? v
+      : { ...v, longitude: flyTo.lon, latitude: flyTo.lat, zoom: Math.max(v.zoom, flyTo.ifFar ? 16.5 : 16) }))
   }, [flyTo])
   // Bring the recommended places (or the one picked in the list) into view beside the panel.
   const reliefRef = useRef(relief)
@@ -458,31 +470,51 @@ function MapView({ meta, roads, buildings, result, buildingMode, showWater, stor
     ]
   }, [relief])
 
+  // "Check my home": outline the selected building but keep its depth/access colour visible.
+  // Drawn without depth testing so the outline shows even behind taller buildings.
   const homeLayer = useMemo(() => {
     if (homeBuilding === null || homeBuilding < 0 || homeBuilding >= buildings.mesh.length) return null
     const ring = buildingRing(buildings.mesh.attributes.getPolygon.value, buildings.mesh.startIndices, homeBuilding)
-    return new PolygonLayer<{ ring: [number, number][] }>({
-      id: 'home-building',
-      data: [{ ring }],
-      getPolygon: (d) => d.ring,
-      extruded: true,
-      wireframe: true,
-      getElevation: buildings.h[homeBuilding] + 0.6,
-      getFillColor: [250, 204, 21, 70],
-      getLineColor: [253, 224, 71, 255],
-      lineWidthMinPixels: 2,
+    const top = buildings.h[homeBuilding] + 0.5
+    const roof = ring.map(([lon, lat]) => [lon, lat, top] as [number, number, number])
+    const outline = (id: string, color: [number, number, number, number], width: number) => new PathLayer<{ path: [number, number, number][] }>({
+      id,
+      data: [{ path: roof }],
+      getPath: (d) => d.path,
+      getColor: color,
+      getWidth: width,
+      widthUnits: 'pixels',
+      jointRounded: true,
+      capRounded: true,
       pickable: false,
+      parameters: FLAT,
     })
+    return [
+      new PolygonLayer<{ ring: [number, number][] }>({
+        id: 'home-walls',
+        data: [{ ring }],
+        getPolygon: (d) => d.ring,
+        extruded: true,
+        filled: false,
+        wireframe: true,
+        getElevation: top,
+        getLineColor: [255, 247, 205, 255],
+        pickable: false,
+        parameters: FLAT,
+      }),
+      outline('home-outline-shadow', [15, 23, 42, 230], 7),
+      outline('home-outline', [253, 224, 71, 255], 3.5),
+    ]
   }, [homeBuilding, buildings])
   const markerLayers = useMemo(() => {
     const hospitals = meta.hospitals.map((h) => ({ ...h, active: h.id === selectedHospital }))
     const dest = !tripEnd && showRoute ? routeResult?.route.dest : undefined
     const labels = [
       ...meta.neighborhoods.filter((n) => n.id !== dest?.id).map((n) => ({ text: n.name, pos: [n.lon, n.lat], kind: 'hood' })),
-      ...hospitals.filter((h) => h.active).map((h) => ({ text: `${dest ? 'Destination' : 'Selected hospital'} · ${h.name}`, pos: [h.lon, h.lat], kind: 'hosp' })),
-      ...(tripEnd ? [{ text: 'Destination pin', pos: tripEnd, kind: 'dest' }] : []),
-      ...(tripEnd && tripStart ? [{ text: 'Start', pos: tripStart, kind: 'dest' }] : []),
-      ...(dest ? [{ text: `Start · ${dest.name}`, pos: [dest.lon, dest.lat], kind: 'dest' }] : []),
+      ...hospitals.filter((h) => h.active).map((h) => ({ text: `${dest ? t.mapDestination : t.mapSelectedHospital} · ${h.name}`, pos: [h.lon, h.lat], kind: 'hosp' })),
+      ...(tripEnd ? [{ text: t.mapDestPin, pos: tripEnd, kind: 'dest' }] : []),
+      ...(tripEnd && tripStart ? [{ text: t.mapStart, pos: tripStart, kind: 'dest' }] : []),
+      ...(dest ? [{ text: `${t.mapStart} · ${dest.name}`, pos: [dest.lon, dest.lat], kind: 'dest' }] : []),
     ]
     return [
       new TextLayer({
@@ -530,7 +562,7 @@ function MapView({ meta, roads, buildings, result, buildingMode, showWater, stor
           ]
         : []),
     ]
-  }, [meta, tripEnd, tripStart, routeResult, showRoute, selectedHospital])
+  }, [meta, tripEnd, tripStart, routeResult, showRoute, selectedHospital, t])
 
   const getTooltip = ({ layer, index }: PickingInfo) => {
     if (!layer || index < 0) return null
@@ -550,12 +582,12 @@ function MapView({ meta, roads, buildings, result, buildingMode, showWater, stor
       const d = (edgeDepth?.[index] ?? 0) / 100
       const fii = 1 - Math.exp(-d / 0.25)
       const state = isRoadClosed(closures, index, edgeDepth?.[index] ?? 0, clearance)
-        ? 'Closed for selected vehicle' : d >= 0.03 ? 'Wet road · slower travel' : 'Dry road'
+        ? t.tipClosed : d >= 0.03 ? t.tipWet : t.tipDry
       return {
         text: [
-          `${roads.name[index] ?? 'Unnamed road'}${roads.bridge[index] ? ' · bridge' : ''}`,
+          `${roads.name[index] ?? t.tipUnnamedRoad}${roads.bridge[index] ? t.tipBridge : ''}`,
           `${meta.road_classes[roads.cls[index]]} · ${Math.round(roads.len[index])} m`,
-          `Water depth ${Math.round(d * 100)} cm · Flood index ${fii.toFixed(2)}`,
+          t.tipRoadDepth(Math.round(d * 100), fii.toFixed(2)),
           state,
         ].join('\n'),
         style,
@@ -564,12 +596,12 @@ function MapView({ meta, roads, buildings, result, buildingMode, showWater, stor
     if (layer.id === 'buildings') {
       const d = (bldDepth?.[index] ?? 0) / 100
       const a = access?.[index]
-      const acc = a === undefined ? '' : a === CUT_OFF ? 'No modeled route to selected hospital' : `ER response ${(a / 10).toFixed(1)} min`
+      const acc = a === undefined ? '' : a === CUT_OFF ? t.tipNoRoute : t.tipResponse((a / 10).toFixed(1))
       return {
         text: [
           buildings.name[index] ?? buildings.kind[index].replace(/_/g, ' '),
-          `${Math.round(buildings.h[index])} m tall`,
-          `Water at lowest wall ${Math.round(d * 100)} cm`,
+          t.tipTall(Math.round(buildings.h[index])),
+          t.tipWall(Math.round(d * 100)),
           acc,
         ].filter(Boolean).join('\n'),
         style,
@@ -601,19 +633,19 @@ function MapView({ meta, roads, buildings, result, buildingMode, showWater, stor
       effects={lighting.effects}
       getTooltip={getTooltip}
     >
-      <Map reuseMaps mapStyle={BASEMAP} onError={() => setImageryWarning(true)} attributionControl={{ compact: false, customAttribution: 'USDA / USGS · 2017–2021 aerial archive' }}>
+      <Map reuseMaps mapStyle={BASEMAP} onError={() => setImageryWarning(true)} attributionControl={{ compact: false, customAttribution: t.mapAttribution }}>
         <ScaleControl position="bottom-left" unit="metric" maxWidth={100} />
       </Map>
     </DeckGL><span ref={marker} className="sim-route-dot" aria-hidden="true" /></div>
-    {imageryWarning && <p className="sim-imagery-warning" role="status">Some imagery could not load. Scenario geometry remains visible.</p>}
-    <div className="sim-map-controls" ref={controlsRef} role="group" aria-label="Map camera controls">
-      <button type="button" aria-label="Zoom in" onClick={() => setView((current) => ({ ...current, zoom: Math.min(19, current.zoom + 0.5) }))}><Plus size={18} /></button>
-      <button type="button" aria-label="Zoom out" onClick={() => setView((current) => ({ ...current, zoom: Math.max(1, current.zoom - 0.5) }))}><Minus size={18} /></button>
-      <button type="button" ref={viewButton} aria-label="Map view options" aria-expanded={viewOptions} aria-controls="map-view-options" onClick={() => setViewOptions((value) => !value)}>View <ChevronDown size={14} /></button>
+    {imageryWarning && <p className="sim-imagery-warning" role="status">{t.mapImagery}</p>}
+    <div className="sim-map-controls" ref={controlsRef} role="group" aria-label={t.mapCamera}>
+      <button type="button" aria-label={t.mapZoomIn} onClick={() => setView((current) => ({ ...current, zoom: Math.min(19, current.zoom + 0.5) }))}><Plus size={18} /></button>
+      <button type="button" aria-label={t.mapZoomOut} onClick={() => setView((current) => ({ ...current, zoom: Math.max(1, current.zoom - 0.5) }))}><Minus size={18} /></button>
+      <button type="button" ref={viewButton} aria-label={t.mapViewOptions} aria-expanded={viewOptions} aria-controls="map-view-options" onClick={() => setViewOptions((value) => !value)}>{t.mapView} <ChevronDown size={14} /></button>
       {viewOptions && <div className="sim-view-options" id="map-view-options">
-        <button type="button" onClick={() => setView((current) => ({ ...current, bearing: 0 }))}>Face north</button>
-        <button type="button" aria-pressed={view.pitch === 0} onClick={() => setView((current) => ({ ...current, pitch: current.pitch === 0 ? meta.region.view.pitch : 0 }))}>{view.pitch === 0 ? 'Angled view' : 'Top-down view'}</button>
-        <button type="button" onClick={() => { setView(meta.region.view); setViewOptions(false) }}>Reset region view</button>
+        <button type="button" onClick={() => setView((current) => ({ ...current, bearing: 0 }))}>{t.mapNorth}</button>
+        <button type="button" aria-pressed={view.pitch === 0} onClick={() => setView((current) => ({ ...current, pitch: current.pitch === 0 ? meta.region.view.pitch : 0 }))}>{view.pitch === 0 ? t.mapAngled : t.mapTopDown}</button>
+        <button type="button" onClick={() => { setView(meta.region.view); setViewOptions(false) }}>{t.mapReset}</button>
       </div>}
     </div></>
   )

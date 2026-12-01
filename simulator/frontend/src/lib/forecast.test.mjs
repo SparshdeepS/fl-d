@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { forecastScenario, parseDuration, sumNext72h } from './forecast.ts'
+import { forecastScenario, formatRate, parseDuration, sumNext72h } from './forecast.ts'
 
 const now = Date.parse('2026-12-01T00:00:00Z')
 const at = (h) => new Date(now + h * 3_600_000).toISOString()
@@ -46,4 +46,18 @@ test('forecastScenario maps onto slider limits', () => {
   assert.deepEqual(forecastScenario({ totalMm: 0, wetHours: 0 }), { duration: 1, rain: 0 })
   assert.deepEqual(forecastScenario({ totalMm: 120, wetHours: 48 }), { duration: 24, rain: 5 })
   assert.deepEqual(forecastScenario({ totalMm: 100, wetHours: 0.1 }), { duration: 0.25, rain: 200 })
+})
+
+test('forecastScenario snaps duration to the slider step and keeps the total', () => {
+  const r = forecastScenario({ totalMm: 8.8, wetHours: 15.35 })
+  assert.equal(r.duration, 15.25)
+  close(r.rain * r.duration, 8.8)
+  assert.equal(forecastScenario({ totalMm: 3, wetHours: 0.6 }).duration, 0.5)
+})
+
+test('formatRate keeps one decimal for light rain only', () => {
+  assert.equal(formatRate(0.58), '0.6')
+  assert.equal(formatRate(0), '0')
+  assert.equal(formatRate(65), '65')
+  assert.equal(formatRate(12.4), '12')
 })

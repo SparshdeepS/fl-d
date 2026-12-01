@@ -16,7 +16,8 @@ import {
 } from 'lucide-react'
 import type { Meta, Scenario } from '../lib/api'
 import type { ReactNode } from 'react'
-import { DURATION_RANGE, RAIN_RANGE } from '../lib/forecast'
+import { DURATION_RANGE, DURATION_STEP, formatRate, RAIN_RANGE } from '../lib/forecast'
+import { useLang } from '../lib/i18n'
 import { Panel, SectionTitle, Slider } from './ui'
 
 const PRESET_ICON: Record<string, LucideIcon> = {
@@ -49,6 +50,7 @@ type Props = {
 }
 
 export default function ControlPanel({ meta, weatherLabel, controls, preset, onControls, onPreset, playing, onPlay, onStop, onCollapse, embedded, eventControls }: Props) {
+  const { t } = useLang()
   const set = (k: keyof Scenario) => (v: number) => onControls({ ...controls, [k]: v })
   const total = controls.rain * controls.duration
   const scenarios = Object.entries(meta.presets).filter(([key]) => key !== 'shower')
@@ -61,15 +63,15 @@ export default function ControlPanel({ meta, weatherLabel, controls, preset, onC
           </div>
         )}
         <div className="min-w-0 flex-1">
-          <h2 id="storm-panel-title" className="text-[15px] font-semibold text-white">Storm controls</h2>
-          <p className="text-[12px] text-slate-400">Explore a modeled weather scenario</p>
+          <h2 id="storm-panel-title" className="text-[15px] font-semibold text-white">{t.cpTitle}</h2>
+          <p className="text-[12px] text-slate-400">{t.cpSubtitle}</p>
         </div>
         <button
           type="button"
           onClick={onCollapse}
           className="grid h-7 w-7 place-items-center rounded-lg text-slate-400 hover:bg-white/[0.06] hover:text-white"
-          aria-label="Collapse storm controls"
-          title="Collapse"
+          aria-label={t.cpCollapse}
+          title={t.impCollapseShort}
         >
           <PanelLeftClose className="h-4 w-4" />
         </button>
@@ -79,60 +81,60 @@ export default function ControlPanel({ meta, weatherLabel, controls, preset, onC
         {eventControls}
         <section>
           <button type="button" className="storm-weather" onClick={() => onPreset('current')}
-            aria-label="Current Weather" aria-pressed={preset === 'current'}>
+            aria-label={t.cpCurrent} aria-pressed={preset === 'current'}>
             <CloudSun size={32} strokeWidth={1.35} aria-hidden="true" />
-            <span>Current Weather<strong>{weatherLabel}</strong></span>
+            <span>{t.cpCurrent}<strong>{weatherLabel}</strong></span>
             <i aria-hidden="true" />
           </button>
           <div className="storm-table">
-            <div className="storm-columns"><span>Scenario presets</span><span>Rainfall</span></div>
+            <div className="storm-columns"><span>{t.cpPresets}</span><span>{t.cpRainfallCol}</span></div>
             {scenarios.map(([key, p]) => {
               const Icon = PRESET_ICON[key] ?? CloudRain
-              return <button type="button" key={key} title={p.blurb} aria-label={p.label}
+              const tr = t.presets[key]
+              return <button type="button" key={key} title={tr?.blurb ?? p.blurb} aria-label={tr?.label ?? p.label}
                 aria-pressed={preset === key} onClick={() => onPreset(key)}>
-                <Icon size={16} aria-hidden="true" /><span>{p.label}</span>
+                <Icon size={16} aria-hidden="true" /><span>{tr?.label ?? p.label}</span>
                 <small>{p.rain} mm/h</small>
               </button>
             })}
           </div>
           <p className="storm-preset-note">
-            Presets are illustrative parameter sets. Names that echo past Houston storms describe their scale, not a
-            reconstruction of those events.
+            {t.cpPresetNote}
           </p>
         </section>
 
         <section>
-          <SectionTitle right={<span className="font-mono text-[10.5px] text-slate-500">{preset ? 'preset' : 'custom'}</span>}>
-            Scenario parameters
+          <SectionTitle right={<span className="font-mono text-[10.5px] text-slate-500">{preset ? t.cpPreset : t.cpCustom}</span>}>
+            {t.cpParams}
           </SectionTitle>
           <div className="space-y-4">
             <Slider
               icon={CloudRain}
-              label="Rainfall"
+              label={t.cpRain}
               value={controls.rain}
               min={RAIN_RANGE.min}
               max={RAIN_RANGE.max}
               step={1}
-              display={`${controls.rain.toFixed(0)} mm/h`}
+              display={`${formatRate(controls.rain)} mm/h`}
               sub={`${(controls.rain / 25.4).toFixed(1)} in/h`}
               accent="#83b6dd"
               onChange={set('rain')}
             />
             <Slider
               icon={Hourglass}
-              label="Duration"
+              label={t.cpDuration}
               value={controls.duration}
               min={DURATION_RANGE.min}
               max={DURATION_RANGE.max}
-              step={0.25}
+              step={DURATION_STEP}
               display={`${controls.duration.toFixed(controls.duration < 10 ? 2 : 1).replace(/\.?0+$/, '')} h`}
-              sub={`${(total / 25.4).toFixed(1)} in total`}
+              sub={t.cpTotal((total / 25.4).toFixed(1))}
               accent="#83b6dd"
               onChange={set('duration')}
             />
             <Slider
               icon={Waves}
-              label="Sea surge"
+              label={t.cpSurge}
               value={controls.surge}
               min={0}
               max={3}
@@ -144,13 +146,13 @@ export default function ControlPanel({ meta, weatherLabel, controls, preset, onC
             />
             <Slider
               icon={Droplets}
-              label="Drain clog"
+              label={t.cpClog}
               value={controls.clog * 100}
               min={0}
               max={100}
               step={1}
               display={`${Math.round(controls.clog * 100)}%`}
-              sub="capacity lost"
+              sub={t.cpClogSub}
               accent="#9dbbd5"
               onChange={(v) => onControls({ ...controls, clog: v / 100 })}
             />
@@ -170,7 +172,7 @@ export default function ControlPanel({ meta, weatherLabel, controls, preset, onC
               />
               <span className="relative flex items-center justify-center gap-2">
                 <Square className="h-3.5 w-3.5 fill-current" />
-                Stop · T+{playing.t.toFixed(1)} h
+                {t.cpStop(playing.t.toFixed(1))}
               </span>
             </button>
           ) : (
@@ -181,12 +183,11 @@ export default function ControlPanel({ meta, weatherLabel, controls, preset, onC
               className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 px-3 py-2.5 text-[13px] font-semibold text-white shadow-[0_8px_24px_-8px_rgba(37,99,235,0.8)] transition hover:brightness-110 disabled:opacity-40"
             >
               <Play className="h-4 w-4 fill-current" />
-              Animate scenario buildup
+              {t.cpAnimate}
             </button>
           )}
           <p className="mt-2 text-[10.5px] leading-relaxed text-slate-500">
-            Steps the scenario inputs up in stages and re-predicts {meta.counts.edges.toLocaleString()} roads and{' '}
-            {meta.counts.buildings.toLocaleString()} buildings at each step. It is not a time-resolved flood simulation.
+            {t.cpAnimateNote(meta.counts.edges.toLocaleString(), meta.counts.buildings.toLocaleString())}
           </p>
         </section>
       </div>

@@ -11,6 +11,8 @@ export type Range = { min: number; max: number }
 /** Slider limits shared with ControlPanel. */
 export const RAIN_RANGE: Range = { min: 0, max: 200 }
 export const DURATION_RANGE: Range = { min: 0.25, max: 24 }
+/** Duration slider step (h). */
+export const DURATION_STEP = 0.25
 
 const HOUR = 3_600_000
 const WINDOW_H = 72
@@ -46,17 +48,30 @@ export function sumNext72h(values: QpfValue[], now: Date | number): { totalMm: n
   return { totalMm, wetHours: wetMs / HOUR }
 }
 
+/** Rain rate for display: one decimal below 10 mm/h so light forecast rain doesn't read as 0 or 1. */
+export const formatRate = (mmPerHour: number) => (mmPerHour < 10 && !Number.isInteger(mmPerHour) ? mmPerHour.toFixed(1) : mmPerHour.toFixed(0))
+
 const clamp = (v: number, { min, max }: Range) => Math.min(max, Math.max(min, v))
 
-/** Map a forecast onto the scenario sliders: duration = wet hours (1 h if dry), rain = total ÷ duration. */
+/**
+ * Map a forecast onto the scenario sliders: duration = wet hours (1 h if dry), snapped to the
+ * slider step and clamped; rain = total ÷ duration (mm/h), clamped. The rain rate is not rounded,
+ * so rain × duration keeps the forecast total unless a clamp applies.
+ */
 export function forecastScenario({ totalMm, wetHours }: { totalMm: number; wetHours: number },
   rainRange: Range = RAIN_RANGE, durationRange: Range = DURATION_RANGE) {
-  const duration = clamp(wetHours > 0 ? wetHours : 1, durationRange)
+  const hours = wetHours > 0 ? wetHours : 1
+  const duration = clamp(Math.round(hours / DURATION_STEP) * DURATION_STEP, durationRange)
   const rain = clamp(totalMm / duration, rainRange)
   return { duration, rain }
 }
 
 export type ForecastFailure = 'outside' | 'unavailable' | 'invalid'
+export type ForecastState =
+  | { state: 'idle' }
+  | { state: 'loading' }
+  | { state: 'done'; data: ForecastRain; applied: { rain: number; duration: number } }
+  | { state: 'error'; reason: ForecastFailure }
 export class ForecastError extends Error {
   reason: ForecastFailure
   constructor(reason: ForecastFailure) {
@@ -65,14 +80,30 @@ export class ForecastError extends Error {
   }
 }
 
+const wait = (ms: number, signal: AbortSignal) => new Promise<void>((resolve, reject) => {
+  const timer = setTimeout(resolve, ms)
+  signal.addEventListener('abort', () => { clearTimeout(timer); reject(signal.reason) }, { once: true })
+})
+
+/** GET JSON from api.weather.gov. Its grid endpoints fail intermittently, so a 5xx or network error is retried once. */
 async function getJson(url: string, signal: AbortSignal) {
-  const response = await fetch(url, {
-    headers: { Accept: 'application/geo+json' },
-    signal: AbortSignal.any([signal, AbortSignal.timeout(10_000)]),
-  })
-  if (response.status === 404) throw new ForecastError('outside')
-  if (!response.ok) throw new ForecastError('unavailable')
-  return response.json()
+  for (let attempt = 0; ; attempt++) {
+    let response: Response
+    try {
+      response = await fetch(url, {
+        headers: { Accept: 'application/geo+json' },
+        signal: AbortSignal.any([signal, AbortSignal.timeout(10_000)]),
+      })
+    } catch (error) {
+      if (signal.aborted || attempt > 0) throw signal.aborted ? error : new ForecastError('unavailable')
+      await wait(800, signal)
+      continue
+    }
+    if (response.status === 404) throw new ForecastError('outside')
+    if (response.status >= 500 && attempt === 0) { await wait(800, signal); continue }
+    if (!response.ok) throw new ForecastError('unavailable')
+    try { return await response.json() } catch { throw new ForecastError('invalid') }
+  }
 }
 
 /** Rainfall forecast for the next 72 h at a point (NWS covers the US only). */

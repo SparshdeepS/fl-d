@@ -30,6 +30,7 @@ type Props = {
   tracts: ReliefTract[] | null
   needs: Needs[] | null
   buildingTracts: Int16Array | null
+  buildingCounts: Uint32Array | null
   request: SimRequest | null
   vehicle: string
   onVehicle: (v: string) => void
@@ -46,7 +47,7 @@ type Props = {
 const fmtMin = (s: number) => `${(s / 60).toFixed(1)} min`
 const fmtKm = (m: number) => `${(m / 1000).toFixed(1)} km`
 
-export default function ImpactPanel({ meta, result, tracts, needs, buildingTracts, request, vehicle, onVehicle, hospital, onHospital, dest, onDest, tripEnd, onTripEnd, onPickEndpoint, onCollapse }: Props) {
+export default function ImpactPanel({ meta, result, tracts, needs, buildingTracts, buildingCounts, request, vehicle, onVehicle, hospital, onHospital, dest, onDest, tripEnd, onTripEnd, onPickEndpoint, onCollapse }: Props) {
   const { t } = useLang()
   const s = result?.stats
   const hasStart = Boolean(dest.id || dest.lonlat)
@@ -200,7 +201,7 @@ export default function ImpactPanel({ meta, result, tracts, needs, buildingTract
           )}
         </section>
 
-        <SdgPanel tracts={tracts} needs={needs} summary={s ?? null} regionId={meta.region.id} request={request} buildingTracts={buildingTracts} />
+        <SdgPanel tracts={tracts} needs={needs} summary={s ?? null} regionId={meta.region.id} request={request} buildingTracts={buildingTracts} buildingCounts={buildingCounts} />
 
         {result?.spatial && <details className="storm-event" open>
           <summary>{t.expTitle}</summary>

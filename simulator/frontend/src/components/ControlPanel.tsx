@@ -7,6 +7,7 @@ import {
   Hourglass,
   PanelLeftClose,
   Play,
+  RotateCcw,
   Square,
   Sun,
   Tornado,
@@ -14,10 +15,11 @@ import {
   Wind,
   type LucideIcon,
 } from 'lucide-react'
-import type { Meta, Scenario } from '../lib/api'
+import type { Meta, RouteComparison, Scenario } from '../lib/api'
 import { useRef, useState, type ReactNode } from 'react'
 import { DURATION_RANGE, DURATION_STEP, formatRate, RAIN_RANGE } from '../lib/forecast'
 import { useLang } from '../lib/i18n'
+import { tripTime } from '../lib/routeSelection'
 import { Panel, SectionTitle, Slider } from './ui'
 
 const PRESET_ICON: Record<string, LucideIcon> = {
@@ -38,6 +40,9 @@ type Props = {
   meta: Meta
   weatherLabel: string
   controls: Scenario
+  restoreClog: number | null
+  compactRoute?: RouteComparison
+  updating: boolean
   preset: string | null
   onControls: (c: Scenario) => void
   onPreset: (key: string) => void
@@ -49,7 +54,7 @@ type Props = {
   embedded: boolean
 }
 
-export default function ControlPanel({ meta, weatherLabel, controls: committed, preset, onControls, onPreset, playing, onPlay, onStop, onCollapse, embedded, eventControls }: Props) {
+export default function ControlPanel({ meta, weatherLabel, controls: committed, restoreClog, compactRoute, updating, preset, onControls, onPreset, playing, onPlay, onStop, onCollapse, embedded, eventControls }: Props) {
   const { t } = useLang()
   // Keep the value and total local during a drag. Only a completed edit needs
   // a new flood prediction, road routing, building colors and rain animation.
@@ -68,6 +73,7 @@ export default function ControlPanel({ meta, weatherLabel, controls: committed, 
     setDraft(null)
   }
   const total = controls.rain * controls.duration
+  const nextClog = committed.clog > 0 ? 0 : restoreClog
   const scenarios = Object.entries(meta.presets).filter(([key]) => key !== 'shower')
   return (
     <Panel className="storm-console">
@@ -79,7 +85,9 @@ export default function ControlPanel({ meta, weatherLabel, controls: committed, 
         )}
         <div className="min-w-0 flex-1">
           <h2 id="storm-panel-title" className="text-[15px] font-semibold text-white">{t.cpTitle}</h2>
-          <p className="text-[12px] text-slate-400">{t.cpSubtitle}</p>
+          {compactRoute ? <p className="storm-trip-time" role="status" aria-atomic="true">
+            {updating ? t.impCalculating : <>{t.cpTripTime} <strong>{compactRoute.current ? tripTime(compactRoute.current.time_s) : t.noPath}</strong></>}
+          </p> : <p className="text-[12px] text-slate-400">{t.cpSubtitle}</p>}
         </div>
         <button
           type="button"
@@ -98,7 +106,7 @@ export default function ControlPanel({ meta, weatherLabel, controls: committed, 
           <SectionTitle right={<span className="font-mono text-[10.5px] text-slate-500">{preset && !draft ? t.cpPreset : t.cpCustom}</span>}>
             {t.cpParams}
           </SectionTitle>
-          <div className="space-y-4" onPointerDownCapture={event => {
+          <div className="storm-sliders" onPointerDownCapture={event => {
             if (event.isPrimary && event.button === 0 && event.target instanceof HTMLInputElement) {
               dragging.current = event.target
               event.target.setPointerCapture(event.pointerId)
@@ -153,6 +161,12 @@ export default function ControlPanel({ meta, weatherLabel, controls: committed, 
               onChange={(v) => set('clog')(v / 100)}
             />
           </div>
+          {nextClog !== null && <button type="button" className="storm-drains"
+            disabled={Boolean(draft)}
+            onClick={() => onControls({ ...committed, clog: nextClog })}>
+            {committed.clog > 0 ? <><Droplets size={16} aria-hidden="true" />{t.cpClearDrains}</>
+              : <><RotateCcw size={16} aria-hidden="true" />{t.cpRestoreDrains(Math.round(nextClog * 100))}</>}
+          </button>}
         </section>
 
         <section>

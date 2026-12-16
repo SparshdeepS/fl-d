@@ -7,11 +7,22 @@ The landing page offers a short comparison and an optional journey from Earth to
 | [Home](http://127.0.0.1:5173/) | Route preview and access to all five areas |
 | [Dry](http://127.0.0.1:5173/#/hospital) | Museum District to Red Duke Trauma Institute |
 | [Flooded](http://127.0.0.1:5173/#/hospital/flooded) | Detour, closed segments and change in time |
+| [Clear drains](http://127.0.0.1:5173/#/hospital/clear-drains) | The same storm with full drainage capacity |
 | [Customize storm](http://127.0.0.1:5173/#/hospital/storm) | Storm controls with the example’s settings |
 | [Edit trip](http://127.0.0.1:5173/#/hospital/impact) | Trip endpoints and vehicle |
 | [Relief priorities](http://127.0.0.1:5173/#/hospital/relief) | Modeled exposure and vulnerability in the study area |
 
-The last three links use the [integrated simulator](../simulator/README.md). The quick comparison remains fixed when you change its interactive counterpart. **Saved trip** returns to the original example.
+The last three links use the [integrated simulator](../simulator/README.md). When you select **Clear drains**, these tools carry the zero-blockage setting into the editor. [Try the editor with clear drains](http://127.0.0.1:5173/#/hospital/clear-drains/storm). **Saved trip** returns to the original comparison.
+
+## Present the example
+
+1. Choose **Compare the routes**. In the saved example the ambulance takes 1 min 51 s on dry roads.
+2. Choose **Flooded**. After four hours of rain at 75 mm/h with 45% drain capacity lost, the model closes four segments of the dry route. The detour takes 6 min 45 s.
+3. Choose **Clear drains**. The model changes only drain blockage. The new trip takes 3 min 43 s and three segments stay closed.
+4. Open **How many buildings lose access?** to compare the buildings that lose every modeled ambulance route to the selected hospital. This is a count of buildings in the study area. It does not measure people in need or the hospital’s operating status.
+5. In the integrated build, choose **Customize storm** and **Restore 45% blockage**. Move **Duration** from four to five hours. The model can no longer find a route for this ambulance between the same endpoints.
+
+For a portable backup, install the web dependencies and run `pnpm --filter web demo:offline` from the repository root. Open `output/Flud-judge-demo.html` directly in a browser. The single file contains the three saved views, images, fonts, attribution and area comparison. It works with JavaScript and network access disabled. Editing a storm requires the integrated simulator.
 
 ## Rebuild the example
 
@@ -21,7 +32,7 @@ With the [simulator environment](../../../../../simulator/README.md) installed a
 PYTHONPATH=simulator/backend simulator/.venv/bin/python apps/web/scripts/render-hospital-map.py
 ```
 
-The script runs AquaGrid’s illustrative extreme rainfall preset (`taxday`) for an ambulance, renders the dry and wet street maps at two resolutions and writes `hospital.json`. Update all four WebP files and the JSON together. `npm --prefix simulator/qa run verify:trip` checks the saved values against the running model.
+The script runs AquaGrid’s illustrative extreme rainfall preset (`taxday`) twice for the same ambulance, replacing only `clog` with zero on the second run. It writes `hospital.json`, a shared transparent street and building layer, and three ground layers. Each layer has a desktop and phone version. Update the eight WebP files and the JSON together. `npm --prefix simulator/qa run verify:trip` checks the saved values against the running model.
 
 The diagram uses a local projection for the map and SVG paths. Road centerlines, buildings, water, and impervious surface come from the processed simulator region. Flood shading uses predicted grid depths for the saved storm. A dry road segment can overlap the detour. Coral marks the closed segments on the original road path.
 

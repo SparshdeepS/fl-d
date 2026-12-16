@@ -62,8 +62,9 @@ def ground(engine, depth):
     return Image.fromarray(rgb.astype(np.uint8))
 
 
-def plot(engine, depth, roads, buildings, name):
-    image = ground(engine, depth)
+def streets(roads, buildings):
+    # One transparent street layer stays fixed while the water underneath changes.
+    image = Image.new("RGBA", (SIZE, SIZE))
     draw = ImageDraw.Draw(image)
     ratio = SIZE / 1000
 
@@ -88,31 +89,48 @@ def plot(engine, depth, roads, buildings, name):
         brightness = min(48, h)
         draw.polygon(roof, fill=(108 + brightness, 135 + brightness, 143 + brightness),
                      outline=(145, 167, 174))
-    directory = WEB / "public" / "map"
-    image.save(directory / f"hospital-{name}.webp", quality=78, method=6)
-    phone = image.resize((900, 900), Image.Resampling.LANCZOS)
-    phone.save(directory / f"hospital-{name}-small.webp", quality=80, method=6)
+    return image
+
+
+def export(image, name, size):
+    for suffix, width in [("", size), ("-small", size // 2)]:
+        target = WEB / "public" / "map" / f"hospital-{name}{suffix}.webp"
+        layer = image.resize((width, width), Image.Resampling.LANCZOS)
+        if name == "streets" and suffix:
+            # Three coverage levels retain soft street edges without a large lossless alpha plane.
+            layer.putalpha(layer.getchannel("A").point(lambda a: 127.5 * round(a / 127.5)))
+        layer.save(target, quality=78, method=6)
+
+
+def travel(path):
+    return dict(seconds=path["time_s"], meters=path["length_m"], points=route_points(path["coords"]))
 
 
 def main():
     engine = get_engine(REGION)
     preset = engine.public_meta()["presets"][PRESET]
     controls = {k: preset[k] for k in ("rain", "duration", "surge", "clog")}
-    result = engine.simulate(**controls, **TRIP, overlay=False)
-    route = result["route"]
-    if not route["dry"] or not route["current"] or not route["blocked"]:
-        raise ValueError("Select a hospital route with a modeled detour before updating the example.")
-    sample = dict(region=REGION, preset=PRESET, **TRIP, **controls,
-                  origin=route["dest"]["name"], destination=route["hospital"]["name"],
-                  blocked=[route_points(path) for path in route["blocked"]])
-    for mode, key in [("dry", "dry"), ("flooded", "current")]:
-        path = route[key]
-        sample[mode] = dict(seconds=path["time_s"], meters=path["length_m"], points=route_points(path["coords"]))
+    sample = dict(region=REGION, preset=PRESET, **TRIP, **controls)
+    for mode, params in [("flooded", controls), ("clear-drains", {**controls, "clog": 0.0})]:
+        result = engine.simulate(**params, **TRIP, overlay=False)
+        route = result["route"]
+        if not route["dry"] or not route["current"] or not route["blocked"]:
+            raise ValueError(f"Expected a detour in {mode}. Review the example before exporting.")
+        if mode == "flooded":
+            sample.update(origin=route["dest"]["name"], destination=route["hospital"]["name"],
+                          buildings=result["stats"]["buildings"]["total"], dry=travel(route["dry"]))
+        elif sample["dry"] != travel(route["dry"]):
+            raise ValueError("The two storms must share a dry baseline.")
+        sample[mode] = dict(**travel(route["current"]),
+                            blocked=[route_points(path) for path in route["blocked"]],
+                            newlyCutOff=result["stats"]["access"]["newly_cut_off"])
+        # Fine street geometry sits over a much coarser modeled depth grid.
+        export(ground(engine, engine.predict(Scenario.make(**params))[2]), mode, 900)
     static = engine.region.out_dir / "static"
     roads = json.loads((static / "roads.json").read_bytes())
     buildings = json.loads((static / "buildings.json").read_bytes())
-    plot(engine, None, roads, buildings, "dry")
-    plot(engine, engine.predict(Scenario.make(**controls))[2], roads, buildings, "flooded")
+    export(ground(engine, None), "dry", 900)
+    export(streets(roads, buildings), "streets", SIZE)
     (WEB / "src/features/landing/hospital.json").write_text(json.dumps(sample, separators=(",", ":")) + "\n")
 
 

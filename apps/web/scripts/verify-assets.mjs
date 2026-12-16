@@ -24,7 +24,7 @@ for (const tile of aerial.assets) {
   assert.equal(bytes.toString("ascii", 8, 12), "WEBP");
   assert.equal(tile.bboxWgs84.length, 4);
 }
-for (const view of ["dry", "flooded"]) {
+for (const view of ["streets", "dry", "flooded", "clear-drains"]) {
   const full = await readFile(mapFile(`hospital-${view}.webp`));
   const small = await readFile(mapFile(`hospital-${view}-small.webp`));
   for (const image of [full, small]) {
@@ -34,4 +34,4 @@ for (const view of ["dry", "flooded"]) {
   }
   assert.ok(small.length < full.length, `Expected a smaller mobile map for ${view}`);
 }
-console.log("Verified Cesium assets, Houston imagery, map provenance and both hospital views.");
+console.log("Verified Cesium assets, Houston imagery, map provenance and the hospital map layers.");

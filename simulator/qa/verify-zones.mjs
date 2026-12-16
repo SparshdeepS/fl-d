@@ -193,10 +193,20 @@ for (const id of zones) {
       step('reviewed-storm-and-route-inputs')
       await tap(page, frame.getByRole('button', { name: 'Storm controls', exact: true }), mobile)
       const clearKey = pin.routePreset
+      const reviewed = meta.presets[clearKey]
+      const matches = result => ['rain', 'duration', 'surge', 'clog'].every(key => result.request[key] === reviewed[key])
+      const previous = responses.slice(beforePreset, beforePlay).find(matches)
       const beforeClear = responses.length
-      await tap(page, frame.getByRole('button', { name: meta.presets[clearKey].label, exact: true }), mobile)
-      await until(() => responses.length > beforeClear && responses.at(-1).scenario.rain === meta.presets[clearKey].rain, 'Reviewed route scenario response missing')
+      const beforeRestore = requests.length
+      const preset = frame.getByRole('button', { name: reviewed.label, exact: true })
+      await tap(page, preset, mobile)
+      assert.equal(await preset.getAttribute('aria-pressed'), 'true')
+      if (!previous) await until(() => responses.slice(beforeClear).some(matches), 'Reviewed route scenario response missing')
       await tap(page, frame.getByRole('button', { name: 'Collapse storm controls', exact: true }), mobile)
+      if (previous) assert.equal(requests.length, beforeRestore, 'Revisiting the storm reran a cached model')
+      const expected = previous ?? responses.slice(beforeClear).find(matches)
+      const exposed = await frame.locator('.sim-impact-strip dd').nth(1).innerText()
+      assert.equal(Number(exposed.replace(/\D/g, '')), expected.stats.buildings.flooded, 'Wrong exposure after restoring the storm')
       await tap(page, frame.getByRole('button', { name: 'Impact and routing', exact: true }), mobile)
       const destination = frame.getByRole('combobox', { name: 'Destination', exact: true })
       if (await destination.inputValue() !== pin.hospital.id) {

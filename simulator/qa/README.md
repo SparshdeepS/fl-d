@@ -62,9 +62,15 @@ accuracy remain outside this check.
 Run `npm run verify:trip` here with the integrated stack running, the
 `medical-center-brays` dataset prepared and Playwright Chromium installed.
 The test uses desktop mouse and emulated touch input. It checks the saved
-comparison before the map loads, matches the live times and closures against
-the fixture, and counts model requests for all four sliders and an arrow key.
-The optional weather lookup is blocked during this test.
+comparison before the map loads and matches the live times, lengths, closures and
+building access counts against both saved storms. It verifies the drainage
+toggle, cached restoration, all four sliders, an arrow key, area selection
+and recovery from a failed road download. The optional weather lookup is blocked.
+
+To test the portable demo from the repository root, run
+`pnpm --filter web demo:offline` followed by
+`node simulator/qa/verify-offline-trip.mjs`. This check runs Chromium at
+three viewport sizes with networking and JavaScript disabled.
 
 ## Check an advancing storm and a pinned route
 

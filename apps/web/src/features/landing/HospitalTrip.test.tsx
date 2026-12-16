@@ -13,6 +13,8 @@ describe('hospital comparison', () => {
     expect(html).toContain('Explore Houston');
     expect(html).toContain('Choose an area');
     expect(html).toContain('hospital-flooded.webp');
+    expect(html).toContain('hospital-streets.webp');
+    expect(html).not.toMatch(/hospital-(dry|clear-drains)/);
     expect(html).not.toMatch(/<iframe|<canvas|earth-reveal|houston-usgs/);
   });
 
@@ -20,26 +22,37 @@ describe('hospital comparison', () => {
     vi.stubEnv('VITE_SIMULATOR_URL', '');
     const dry = renderToStaticMarkup(<HospitalTrip view="dry" />);
     const wet = renderToStaticMarkup(<HospitalTrip view="flooded" />);
-    for (const html of [dry, wet]) {
+    const clear = renderToStaticMarkup(<HospitalTrip view="clear-drains" />);
+    for (const html of [dry, wet, clear]) {
       expect(html).toContain('Offline example');
       expect(html).toContain(example.origin);
       expect(html).toContain(example.destination);
       expect(html).toContain('hospital-dry-small.webp');
       expect(html).toContain('hospital-flooded-small.webp');
+      expect(html).toContain('hospital-clear-drains-small.webp');
+      expect(html).toContain('hospital-streets-small.webp');
+      expect(html.match(/aria-current="page"/g)).toHaveLength(1);
       expect(html).not.toMatch(/<iframe|<canvas|Customize storm/);
     }
     expect(dry).toContain('href="#/hospital" aria-current="page"');
     expect(dry).not.toContain('trip-closed');
     expect(wet).toContain('href="#/hospital/flooded" aria-current="page"');
-    expect(wet.match(/class="trip-closed"/g)).toHaveLength(example.blocked.length);
+    expect(wet.match(/class="trip-closed"/g)).toHaveLength(example.flooded.blocked.length);
     expect(wet).toContain('4 min 54 s longer');
+    expect(clear).toContain('href="#/hospital/clear-drains" aria-current="page"');
+    expect(clear.match(/class="trip-closed"/g)).toHaveLength(example['clear-drains'].blocked.length);
+    expect(clear).toContain('3 min 2 s faster');
+    expect(clear).toContain('11,087 fewer buildings');
   });
 
-  it('uses the same endpoints for both conditions and offers the interactive tools when configured', () => {
+  it('uses the same endpoints in every condition and opens the corresponding tools', () => {
     vi.stubEnv('VITE_SIMULATOR_URL', '/simulator/');
-    expect(example.dry.points[0]).toEqual(example.flooded.points[0]);
-    expect(example.dry.points.at(-1)).toEqual(example.flooded.points.at(-1));
-    const html = renderToStaticMarkup(<HospitalTrip view="flooded" />);
-    for (const tool of ['storm', 'impact', 'relief']) expect(html).toContain(`href="#/hospital/${tool}"`);
+    for (const view of ['flooded', 'clear-drains'] as const) {
+      expect(example.dry.points[0]).toEqual(example[view].points[0]);
+      expect(example.dry.points.at(-1)).toEqual(example[view].points.at(-1));
+      const html = renderToStaticMarkup(<HospitalTrip view={view} />);
+      const path = view === 'flooded' ? '#/hospital' : '#/hospital/clear-drains';
+      for (const tool of ['storm', 'impact', 'relief']) expect(html).toContain(`href="${path}/${tool}"`);
+    }
   });
 });

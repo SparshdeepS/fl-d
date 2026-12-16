@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readTrip, sameRouteSelection, tripTime } from './routeSelection.ts'
+import { readTrip, tripTime } from './routeSelection.ts'
+import { sameRouteSelection } from './scenarioQueue.ts'
 
 const request = { rain: 25, duration: 1, surge: 0, clog: .1,
   vehicle: 'ambulance', hospital: 'hospital-a', dest_lonlat: [-95.38, 29.76] }
@@ -37,6 +38,17 @@ test('ordinary zone links and incomplete, unsupported or mismatched trips do not
       assert.equal(readTrip(meta, new URLSearchParams({ ...valid, [key]: bad })), null)
     }
   }
+})
+
+test('the clear-drains comparison keeps the catalog storm without labeling it an unmodified preset', () => {
+  const original = { ...link, zone: 'area', panel: 'impact' }
+  const query = new URLSearchParams({ ...original, drains: 'clear', clog: '1', rain: '99' })
+  assert.deepEqual(readTrip(meta, query), {
+    ...link, preset: null, panel: 'impact', restoreClog: .45, controls: { ...controls, clog: 0 },
+  })
+  query.set('drains', '40')
+  assert.deepEqual(readTrip(meta, query).controls, controls)
+  assert.equal(meta.presets.taxday.clog, .45)
 })
 
 test('continuous storm edits permit intermediate results while newer inputs are queued', () => {

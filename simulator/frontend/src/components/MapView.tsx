@@ -100,6 +100,7 @@ type Props = {
   tripEnd?: LonLat | null
   routeResult: SimResult | null
   dry: boolean
+  clearDrains: boolean
   /** Ranked places from the Equity & Relief Priorities panel, drawn while it is open. */
   relief?: { places: Place[]; highlighted: string | null; locate: { geoid: string; n: number } | null } | null
   /** False until the user picks a starting point: the route, start pin and moving dot stay hidden. */
@@ -135,7 +136,7 @@ function useDecodedImage(url?: string) {
   return decoded && decoded.url === url ? decoded.image : null
 }
 
-function MapView({ meta, roads, buildings, result, buildingMode, showWater, storm, onPick, eventTrack = NO_TRACK, pickingTrack = false, relief = null, showRoute = true, pickingRoute, tripStart, tripEnd, routeResult, dry, pickingHome = false, onPickHome, homeBuilding = null, flyTo = null, centerRef }: Props) {
+function MapView({ meta, roads, buildings, result, buildingMode, showWater, storm, onPick, eventTrack = NO_TRACK, pickingTrack = false, relief = null, showRoute = true, pickingRoute, tripStart, tripEnd, routeResult, dry, clearDrains, pickingHome = false, onPickHome, homeBuilding = null, flyTo = null, centerRef }: Props) {
   const { t } = useLang()
   const deckRef = useRef<DeckGLRef>(null)
   const surface = useRef<HTMLDivElement>(null)
@@ -353,13 +354,20 @@ function MapView({ meta, roads, buildings, result, buildingMode, showWater, stor
   const [shortLabels, setShortLabels] = useState(false)
   const lastRoute = useRef(route)
   lastRoute.current = route
+  // The pins use the original coordinates, which can be offset from the
+  // snapped road nodes. Fit the labels as well as the route geometry.
+  const hospital = routeResult?.route.hospital
+  const finish = tripEnd ?? (hospital ? [hospital.lon, hospital.lat] as LonLat : null)
+  const pins = useRef([tripStart, finish])
+  pins.current = [tripStart, finish]
   useEffect(() => {
     const map = surface.current
     if (!map || !routeKey) return
     const resize = new ResizeObserver(() => {
       const data = lastRoute.current
       const points = [...(data?.dry?.coords ?? []), ...(data?.current?.coords ?? [])]
-      if (!points.length) return
+      for (const pin of pins.current) if (pin) points.push(pin)
+      if (points.length < 2) return
       const { width, height } = map.getBoundingClientRect()
       setShortLabels(width < 540)
       const embedded = Boolean(map.closest('.is-embedded'))
@@ -445,7 +453,7 @@ function MapView({ meta, roads, buildings, result, buildingMode, showWater, stor
           id: 'route-now',
           data: [cur.coords],
           getPath: (d: LonLat[]) => d,
-          getColor: dry ? [156, 228, 212, 255] : [255, 208, 128, 255],
+          getColor: dry ? [193, 223, 247, 255] : clearDrains ? [156, 228, 212, 255] : [255, 208, 128, 255],
           getWidth: hasTrack ? 3 : 6,
           widthUnits: 'pixels',
           capRounded: true,
@@ -455,7 +463,7 @@ function MapView({ meta, roads, buildings, result, buildingMode, showWater, stor
       )
     }
     return layers
-  }, [route, cur, hasTrack, dry])
+  }, [route, cur, hasTrack, dry, clearDrains])
 
   const reliefLayers = useMemo(() => {
     if (!relief?.places.length) return []
@@ -671,7 +679,7 @@ function MapView({ meta, roads, buildings, result, buildingMode, showWater, stor
       <Map reuseMaps pixelRatio={Math.min(window.devicePixelRatio, 1.5)} mapStyle={BASEMAP} onError={() => setImageryWarning(true)} attributionControl={{ compact: false, customAttribution: t.mapAttribution }}>
         <ScaleControl position="bottom-left" unit="metric" maxWidth={100} />
       </Map>
-    </DeckGL><span ref={marker} className="sim-route-dot" data-dry={dry} aria-hidden="true" /></div>
+    </DeckGL><span ref={marker} className="sim-route-dot" data-dry={dry} data-clear={!dry && clearDrains} aria-hidden="true" /></div>
     {imageryWarning && <p className="sim-imagery-warning" role="status">{t.mapImagery}</p>}
     <div className="sim-map-controls" ref={controlsRef} role="group" aria-label={t.mapCamera}>
       <button type="button" aria-label={t.mapZoomIn} onClick={() => setView((current) => ({ ...current, zoom: Math.min(19, current.zoom + 0.5) }))}><Plus size={18} /></button>

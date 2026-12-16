@@ -3,10 +3,19 @@
 See how flooding disrupts a community, identify who loses access to essential
 services, and explore where relief should be prioritized.
 
-**Compare the routes** opens a saved simulation of an ambulance trip from
-Houston’s Museum District to Red Duke Trauma Institute. Switch from **Dry** to
-**Flooded** to see where the usual route closes and how long the detour takes.
-This example works without a backend or a 3D renderer.
+**Compare the routes** follows an ambulance from Houston’s Museum District to
+Red Duke Trauma Institute. Switch between three saved scenarios to see how the
+same trip changes. The comparison works without a backend or a 3D renderer.
+
+| Scenario | Modeled trip | What changes |
+| --- | --- | --- |
+| Dry roads | 1 min 51 s | The usual route is open. |
+| Flooded | 6 min 45 s | Four hours of rain at 75 mm/h and 45% drain blockage close four sections of that route. |
+| Clear drains | 3 min 43 s | The same rain falls with full drain capacity. Three sections stay closed. |
+
+Open **How many buildings lose access?** to see how the storm affects the
+rest of the study area. The count covers buildings that lose all modeled
+ambulance routes to the selected hospital.
 
 With the simulator running, **Customize storm**, **Edit trip**, and **Relief
 priorities** open the same example in the interactive map. **Choose an area**
@@ -19,6 +28,11 @@ To try the saved trip and **How it works** without preparing flood models,
 run `pnpm install --frozen-lockfile` and `pnpm --filter web dev`. Open
 [localhost:5173](http://localhost:5173/) and select **Compare the routes**.
 **Explore Houston** still opens the globe. Follow the setup below for the interactive map.
+
+For a [short demo and offline backup](apps/web/src/features/landing/README.md#present-the-example),
+run `pnpm --filter web demo:offline` after installing dependencies. Open
+`output/Flud-judge-demo.html` directly in a browser to show the three saved
+scenarios without Wi-Fi.
 
 Use Node **22.16.0**, pnpm **10.12.1**, and Python **3.13**. Git is the team
 synchronization boundary. Pull before starting and read `AGENTS.md`, `STATUS.md`,

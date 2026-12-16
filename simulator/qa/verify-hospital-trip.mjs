@@ -42,6 +42,8 @@ async function verify(width, height, touch) {
   // Skip the optional live weather lookup to exercise the offline fallback.
   await page.route('**/api.open-meteo.com/**', r => r.abort())
   await page.goto(atlas)
+  await page.locator('.landing-intro .trip-plot').waitFor()
+  assert.equal(await page.locator('.trip-terrain img').count(), 2, 'The home screen should load only streets and floodwater')
   const activate = target => touch ? target.tap() : target.click()
   await activate(page.getByRole('link', { name: 'Compare the routes' }))
   const map = page.locator('.trip-plot')
@@ -50,8 +52,23 @@ async function verify(width, height, touch) {
   const bounds = await map.boundingBox()
   await activate(page.getByRole('link', { name: /^Flooded/ }))
   await page.locator('.trip-closed').first().waitFor()
-  assert.equal(await page.locator('.trip-closed').count(), sample.blocked.length)
+  assert.equal(await page.locator('.trip-closed').count(), sample.flooded.blocked.length)
   assert.deepEqual(await map.boundingBox(), bounds, 'Comparison moved the map')
+  await activate(page.getByRole('link', { name: /^Clear drains/ }))
+  await page.locator('.trip-map[data-view=clear-drains]').waitFor()
+  assert.equal(await page.locator('.trip-closed').count(), sample['clear-drains'].blocked.length)
+  assert.deepEqual(await map.boundingBox(), bounds, 'Drainage comparison moved the map')
+  assert.match(await page.locator('.trip-outcome').textContent(), /3 min 2 s faster/)
+  await activate(page.locator('.trip-access summary'))
+  assert.match(await page.locator('.trip-access').innerText(), /11,087 fewer buildings/)
+  await activate(page.getByRole('link', { name: 'Choose an area' }))
+  await activate(page.getByRole('button', { name: 'Close area selection' }))
+  await page.locator('.trip-map[data-view=clear-drains]').waitFor()
+  assert.ok(await page.locator('.trip-access').evaluate(el => el.open))
+  await activate(page.locator('.trip-access summary'))
+  const mode = touch ? 'clear-drains' : 'flooded'
+  const alternate = touch ? 'flooded' : 'clear-drains'
+  if (!touch) await activate(page.getByRole('link', { name: /^Flooded/ }))
   assert.equal(await page.locator('canvas, iframe').count(), 0, 'Quick view initialized the 3D simulator')
   assert.equal(requests.length, 0)
 
@@ -59,13 +76,31 @@ async function verify(width, height, touch) {
   await activate(page.getByRole('link', { name: 'Customize storm' }))
   const frame = page.frameLocator('iframe')
   const result = await (await initial).json()
-  for (const key of ['rain', 'duration', 'surge', 'clog', 'vehicle', 'dest', 'hospital']) {
+  for (const key of ['rain', 'duration', 'surge', 'vehicle', 'dest', 'hospital']) {
     assert.equal(requests[0][key], sample[key])
   }
-  assert.equal(result.route.current.time_s, sample.flooded.seconds)
-  assert.equal(result.route.dry.time_s, sample.dry.seconds)
-  assert.equal(result.route.blocked.length, sample.blocked.length)
+  const verifyScenario = (data, view) => {
+    assert.equal(data.scenario.clog, view === 'flooded' ? sample.clog : 0)
+    assert.equal(data.route.current.time_s, sample[view].seconds)
+    assert.equal(data.route.current.length_m, sample[view].meters)
+    assert.equal(data.route.dry.time_s, sample.dry.seconds)
+    assert.equal(data.route.blocked.length, sample[view].blocked.length)
+    assert.equal(data.stats.access.newly_cut_off, sample[view].newlyCutOff)
+    assert.equal(data.stats.buildings.total, sample.buildings)
+  }
+  verifyScenario(result, mode)
   await frame.locator('#deckgl-overlay').waitFor()
+  const duration = frame.locator(touch ? '.storm-trip-time strong' : '.sim-trip button:last-child strong')
+  const times = { flooded: '6 min 45 s', 'clear-drains': '3 min 43 s' }
+  await duration.filter({ hasText: times[mode] }).waitFor()
+  const changed = page.waitForResponse(isSimulation)
+  await activate(frame.locator('.storm-drains'))
+  verifyScenario(await (await changed).json(), alternate)
+  await duration.filter({ hasText: times[alternate] }).waitFor()
+  assert.deepEqual(requests[1], { ...requests[0], clog: touch ? sample.clog : 0 })
+  await activate(frame.locator('.storm-drains'))
+  await duration.filter({ hasText: times[mode] }).waitFor()
+  assert.equal(requests.length, 2, 'Restoring the previous drainage setting recomputed the storm')
   await activate(frame.getByRole('button', { name: 'Collapse storm controls' }))
   const modes = frame.locator('.sim-trip button')
   await activate(modes.first())
@@ -73,7 +108,7 @@ async function verify(width, height, touch) {
   assert.equal(await frame.locator('.sim-impact-strip').count(), 0)
   await activate(modes.last())
   await frame.locator('.sim-impact-strip').waitFor()
-  assert.equal(requests.length, 1, 'Switching the displayed route recomputed the storm')
+  assert.equal(requests.length, 2, 'Switching the displayed route recomputed the storm')
 
   await activate(frame.locator('#show-storm'))
   for (const [index, key] of ['rain', 'duration', 'surge', 'clog'].entries()) {
@@ -96,12 +131,48 @@ async function verify(width, height, touch) {
   await rain.press('ArrowRight')
   assert.ok((await next).ok())
   assert.equal(requests.at(-1).rain, Number(await rain.inputValue()))
+  await activate(page.locator('.sim-back'))
+  await page.locator(`.trip-map[data-view=${mode}]`).waitFor()
   assert.deepEqual(errors, [])
-  console.log(`${width}×${height} passed. One initial simulation, four drags and one keyboard edit made ${requests.length} requests.`)
+  console.log(`${width}×${height} passed. Two drainage settings, a cached restore, four drags and one keyboard edit made ${requests.length} requests.`)
   await page.close()
 }
 
+async function verifyMapFailure() {
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 } })
+  page.setDefaultTimeout(15_000)
+  const model = Promise.withResolvers()
+  const release = Promise.withResolvers()
+  const requestFailed = page.waitForEvent('requestfailed', r => r.url().endsWith('/simulate'))
+  await page.route('**/api.open-meteo.com/**', route => route.abort())
+  await page.route('**/api/regions/*/simulate', async route => {
+    model.resolve()
+    await release.promise
+    await route.continue()
+  })
+  await page.route('**/api/regions/*/roads', async route => {
+    await model.promise
+    await route.fulfill({ status: 503, body: 'Road geometry unavailable' })
+  })
+  try {
+    await page.goto(new URL('#/hospital/clear-drains/storm', atlas).href)
+    const offline = page.getByRole('link', { name: 'Offline example' })
+    await offline.waitFor()
+    release.resolve()
+    await requestFailed
+    await page.frameLocator('iframe').locator('.sim-splash button').waitFor()
+    await offline.click()
+    await page.locator('.trip-map[data-view=clear-drains]').waitFor()
+    assert.equal(await page.locator('iframe').count(), 0)
+    console.log('Geometry failure cancelled the model and preserved the clear-drains fallback.')
+  } finally {
+    release.resolve()
+    await page.close()
+  }
+}
+
 try {
+  await verifyMapFailure()
   await verify(1440, 900, false)
   await verify(390, 844, true)
 } finally {

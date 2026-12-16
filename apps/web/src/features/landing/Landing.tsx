@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { LandingGlobe } from './landingGlobe';
+import type { TripView } from '../../app/route';
 import { RegionInset } from '../earth/RegionInset';
 import { HOUSTON } from '../earth/zones';
 import { Icon } from '../../app/Icon';
@@ -12,7 +13,7 @@ import { HospitalTrip, TripMap } from './HospitalTrip';
 type LandingProps = {
   chooseArea?: boolean;
   onCloseChooser?: () => void;
-  trip?: 'dry' | 'flooded';
+  trip?: TripView;
 };
 
 export default function Landing({ chooseArea = false, onCloseChooser, trip }: LandingProps) {
@@ -156,8 +157,8 @@ export default function Landing({ chooseArea = false, onCloseChooser, trip }: La
     <main className="landing-story">
       <section className="landing-chapter landing-intro">
         <div className="landing-copy">
-          <h1>When Houston floods, what gets cut off?</h1>
-          <p>Follow an ambulance from the Museum District to the hospital. See how flooded streets change the trip.</p>
+          <h1>How long to the ER in a flood?</h1>
+          <p>In this Houston simulation, a two‑minute ambulance trip takes nearly seven. See what changes when the drains are clear.</p>
           <div className="landing-actions">
             <a href="#/hospital" className="landing-primary">Compare the routes <Icon name="arrow" size={18} /></a>
             <button type="button" className="landing-text-link" onClick={beginJourney}>Explore Houston <Icon name="down" size={15} /></button>

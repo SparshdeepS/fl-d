@@ -10,7 +10,7 @@ export function fitEventTrack(view: ViewState, track: LonLat[], width: number, h
 export function fitTrip(view: ViewState, points: LonLat[], width: number, height: number, embedded: boolean): ViewState {
   const side = Math.min(width < 540 ? 62 : 125, width * 0.21)
   const top = Math.min(embedded ? 136 : 236, height * 0.36)
-  const bottom = Math.min(width < 540 ? 196 : 176, height * 0.36)
+  const bottom = Math.min(width < 650 ? 212 : 176, height * 0.4)
   return fitPath({ ...view, pitch: 28, bearing: -10, zoom: 16.2 }, points, width, height,
     { left: side, right: width - side, top, bottom: height - bottom }, true)
 }

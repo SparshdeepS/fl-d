@@ -1,4 +1,4 @@
-import type { Meta, SimRequest } from './api'
+import type { Meta } from './api'
 
 /** Keep the map comparison and route panel at the same precision. */
 export function tripTime(seconds: number): string {
@@ -22,14 +22,9 @@ export function readTrip(meta: Meta, query: URLSearchParams) {
       !dest || !meta.neighborhoods.some(point => point.id === dest) ||
       (panel !== 'storm' && panel !== 'impact' && panel !== 'relief')) return null
   const { rain, duration, surge, clog } = meta.presets[preset]
+  // Only the bundled clear-drain intervention may override a catalog value.
+  if (query.get('drains') === 'clear') {
+    return { preset: null, vehicle, hospital, dest, panel, restoreClog: clog || null, controls: { rain, duration, surge, clog: 0 } } as const
+  }
   return { preset, vehicle, hospital, dest, panel, controls: { rain, duration, surge, clog } } as const
-}
-
-/** Storm changes can stream; a result for another route selection cannot. */
-export function sameRouteSelection(a: SimRequest, b: SimRequest): boolean {
-  return a.event === b.event && a.vehicle === b.vehicle && a.hospital === b.hospital &&
-    a.dest === b.dest && a.dest_lonlat?.[0] === b.dest_lonlat?.[0] &&
-    a.dest_lonlat?.[1] === b.dest_lonlat?.[1] &&
-    a.trip?.start[0] === b.trip?.start[0] && a.trip?.start[1] === b.trip?.start[1] &&
-    a.trip?.end[0] === b.trip?.end[0] && a.trip?.end[1] === b.trip?.end[1]
 }

@@ -14,6 +14,7 @@ import "./simulator.css";
 export interface SimulatorHostProps {
   zone: Zone;
   hospitalTool?: HospitalTool;
+  clearDrains?: boolean;
   onExit: () => void;
   onHome: () => void;
   onZoneChange: (zoneId: string) => void;
@@ -30,6 +31,7 @@ type Connection = {
 export function SimulatorHost({
   zone,
   hospitalTool,
+  clearDrains,
   onExit,
   onHome,
   onZoneChange,
@@ -40,10 +42,12 @@ export function SimulatorHost({
       const { preset, vehicle, dest, hospital: facility } = hospital;
       const params = { preset, vehicle, dest, hospital: facility, panel: hospitalTool };
       for (const [key, value] of Object.entries(params)) target.searchParams.set(key, value);
+      if (clearDrains) target.searchParams.set("drains", "clear");
     }
     return target;
-  }, [zone, hospitalTool]);
+  }, [zone, hospitalTool, clearDrains]);
   const frame = useRef<HTMLIFrameElement>(null);
+  const offlineTrip = clearDrains ? "#/hospital/clear-drains" : hospitalTool ? "#/hospital/flooded" : "#/hospital";
   const dialog = useRef<HTMLElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const [connection, setConnection] = useState<Connection>({
@@ -234,7 +238,7 @@ export function SimulatorHost({
               </span>
               {(connection.phase === "slow" || connection.phase === "error" || connection.message) && (
                 <div className="sim-status-actions">
-                  <a href="#/hospital">Offline example</a>
+                  <a href={offlineTrip}>Offline example</a>
                   <button
                     type="button"
                     onClick={() => setRetry((value) => value + 1)}
@@ -256,7 +260,7 @@ export function SimulatorHost({
             Simulation unavailable
           </div>
           <div className="sim-editor-callout">
-            <a className="sim-primary" href="#/hospital">Offline example <span aria-hidden="true">→</span></a>
+            <a className="sim-primary" href={offlineTrip}>Offline example <span aria-hidden="true">→</span></a>
             <p>
               Compare the saved ambulance trip while the interactive map is unavailable.
             </p>

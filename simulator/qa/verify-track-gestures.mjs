@@ -49,6 +49,10 @@ try {
         await frame.getByText('Tap the map to place the storm origin.', { exact: true }).waitFor()
       }
       const status = (count) => frame.getByText(`${count} ${count === 1 ? 'point' : 'points'} placed.`, { exact: false }).waitFor()
+      // Entering drawing mode closes the dock and expands the desktop map.
+      // Compare against the actual drawing viewport, after Deck has resized.
+      await beginDrawing()
+      await map.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
       const box = await map.boundingBox()
       const camera = new WebMercatorViewport({ ...meta.region.view, width: box.width, height: box.height })
       const points = [[0.43, 0.45], [0.62, 0.55], [0.5, 0.58]].map(([x, y]) => {
@@ -64,7 +68,6 @@ try {
         'A picked ground coordinate differs by more than about 55 m',
       )
 
-      await beginDrawing()
       await pick(points[0]); await status(1)
       await pick(points[1]); await status(2)
       await tap(button('Undo point')); await status(1)
@@ -73,6 +76,7 @@ try {
       assert.ok(!sent.some(r => r.event || r.dest_lonlat), 'Draft or cancellation changed the simulation or routing pin')
 
       await beginDrawing()
+      assert.deepEqual(await map.boundingBox(), box, 'Drawing viewport changed between picks')
       await pick(points[0]); await status(1)
       await pick(points[1]); await status(2)
       const [applied] = await Promise.all([

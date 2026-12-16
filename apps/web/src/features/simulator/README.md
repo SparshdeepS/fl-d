@@ -13,18 +13,23 @@ selected Houston zone. Zones live in `../earth/zones.ts`.
    VITE_SIMULATOR_URL=http://localhost:8080/
    ```
 
-3. Restart the web dev server. Clicking a zone flies the camera in, then opens the simulator
-   full-screen inside EarthLab. Deep link format: `/#/zone/<zone-id>`.
+3. Restart the web dev server. Choosing a zone opens the simulator
+   full-screen at `/#/zone/<zone-id>`.
 
-Without `VITE_SIMULATOR_URL`, the selected area opens a compact field notebook:
-zone notes, an approximate size and coordinates, and a prominent **Open Houston
-editor** action. No simulation output is shown there. Developer setup, the example
-URL, and the zone message stay under the collapsed **Connection details** section.
+Without `VITE_SIMULATOR_URL`, the [saved example](../landing/README.md) works
+with local assets. Individual zone links provide an offline example link, the
+zone’s dimensions and coordinates, and connection details.
 
-The connected host keeps an **Atlas** return button visible. Each zone gets a
-fresh iframe and readiness state. If the simulator has not reported ready after
-12 seconds, the host offers Retry connection and the editor while continuing to
-listen for readiness. A ready message resends the zone once, covering simulators
+A trip tool URL opens the Medical Center dataset and adds `preset`, `vehicle`,
+`hospital`, `dest` (the neighborhood of origin) and `panel` to the usual query.
+The map checks each ID against the selected dataset. Invalid links show normal
+regional controls. Region navigation and the versioned zone message are unchanged.
+
+The connected host provides **Saved trip** for the example and **Home** for
+regular area links. Each zone gets a fresh iframe and readiness state.
+If the simulator reports an error or takes over 12 seconds, the host offers
+**Offline example** and **Retry connection** while continuing to listen.
+A ready message resends the zone once, covering simulators
 whose message listener starts after the iframe load event. The background is
 inert while the connected dialog is open; keyboard focus stays within its controls.
 Zone changes and unmounting clear connection/copy timers. Only the configured

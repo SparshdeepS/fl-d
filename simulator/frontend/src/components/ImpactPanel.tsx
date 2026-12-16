@@ -20,6 +20,7 @@ import {
 import type { LonLat, Meta, RouteComparison, SimRequest, SimResult } from '../lib/api'
 import type { Needs, ReliefTract } from '../lib/relief'
 import { useLang } from '../lib/i18n'
+import { tripTime } from '../lib/routeSelection'
 import SdgPanel from './SdgPanel'
 import StormPlanning from './StormPlanning'
 import { Kpi, Panel, SectionTitle, Segmented, Select } from './ui'
@@ -44,7 +45,6 @@ type Props = {
   onCollapse: () => void
 }
 
-const fmtMin = (s: number) => `${(s / 60).toFixed(1)} min`
 const fmtKm = (m: number) => `${(m / 1000).toFixed(1)} km`
 
 export default function ImpactPanel({ meta, result, tracts, needs, buildingTracts, buildingCounts, request, vehicle, onVehicle, hospital, onHospital, dest, onDest, tripEnd, onTripEnd, onPickEndpoint, onCollapse }: Props) {
@@ -65,11 +65,12 @@ export default function ImpactPanel({ meta, result, tracts, needs, buildingTract
         <button
           type="button"
           onClick={onCollapse}
-          className="grid h-7 w-7 place-items-center rounded-lg text-slate-400 hover:bg-white/[0.06] hover:text-white"
+          className="sim-view-map"
           aria-label={t.impCollapse}
           title={t.impCollapseShort}
         >
           <PanelRightClose className="h-4 w-4" />
+          <span>{t.viewMap}</span>
         </button>
       </header>
       <div className="space-y-4 overflow-y-auto px-3.5 py-3">
@@ -271,7 +272,7 @@ function RouteStatus({ r, vehLabel, startName, endName }: { r: RouteComparison; 
           {t.rtNoTrip(startName, endName, vehLabel)}{' '}
           {r.blocked.length > 0 && t.rtUnderWater(r.blocked.length)}
         </p>
-        {r.dry && <p className="mt-1.5 font-mono text-[11px] text-rose-200/60">{t.rtDryTrip}: {fmtMin(r.dry.time_s)}</p>}
+        {r.dry && <p className="mt-1.5 font-mono text-[11px] text-rose-200/60">{t.rtDryTrip}: {tripTime(r.dry.time_s)}</p>}
       </div>
     )
   }
@@ -286,16 +287,16 @@ function RouteStatus({ r, vehLabel, startName, endName }: { r: RouteComparison; 
           {detour ? <TriangleAlert className="h-4 w-4" /> : <ShieldCheck className="h-4 w-4" />}
           {detour ? t.rtDetour : t.rtRoute}
         </span>
-        <span className="font-mono text-[15px] font-semibold tabular-nums text-white">{fmtMin(cur.time_s)} {t.rtEst}</span>
+        <span className="font-mono text-[15px] font-semibold tabular-nums text-white">{tripTime(cur.time_s)} {t.rtEst}</span>
       </div>
       <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-2 gap-y-1 text-[11px] text-slate-300"><dt className="font-semibold text-cyan-200">{t.rtFrom}</dt><dd>{startName}</dd><dt className="font-semibold text-rose-200">{t.rtTo}</dt><dd>{endName}</dd></dl>
       <p className="mt-1 text-[10px] text-slate-400">{t.rtCaveat}</p>
-      <div className="mt-1 flex justify-between font-mono text-[11px] text-slate-400">
+      <div className="mt-1 flex flex-wrap justify-between gap-x-1 font-mono text-[11px] text-slate-400">
         <span>{fmtKm(cur.length_m)}</span>
         {r.dry && (
           <span>
-            {t.rtDry} {fmtMin(r.dry.time_s)} ·{' '}
-            <span className={r.delay_s && r.delay_s > 20 ? 'text-amber-300' : ''}>+{((r.delay_s ?? 0) / 60).toFixed(1)} min</span>
+            {t.rtDry} {tripTime(r.dry.time_s)} ·{' '}
+            <span className={r.delay_s && r.delay_s > 20 ? 'text-amber-300' : ''}>+{tripTime(r.delay_s ?? 0)}</span>
           </span>
         )}
       </div>

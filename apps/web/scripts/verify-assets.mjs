@@ -24,4 +24,14 @@ for (const tile of aerial.assets) {
   assert.equal(bytes.toString("ascii", 8, 12), "WEBP");
   assert.equal(tile.bboxWgs84.length, 4);
 }
-console.log("Verified Cesium runtime assets, Houston aerial imagery and map provenance.");
+for (const view of ["dry", "flooded"]) {
+  const full = await readFile(mapFile(`hospital-${view}.webp`));
+  const small = await readFile(mapFile(`hospital-${view}-small.webp`));
+  for (const image of [full, small]) {
+    assert.equal(image.toString("ascii", 0, 4), "RIFF");
+    assert.equal(image.toString("ascii", 8, 12), "WEBP");
+    assert.equal(image.readUInt32LE(4) + 8, image.length);
+  }
+  assert.ok(small.length < full.length, `Expected a smaller mobile map for ${view}`);
+}
+console.log("Verified Cesium assets, Houston imagery, map provenance and both hospital views.");

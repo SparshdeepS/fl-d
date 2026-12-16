@@ -7,10 +7,13 @@ import {
   zoneMessage,
 } from "./contract";
 import { manageDialogFocus } from "./dialogFocus";
+import type { HospitalTool } from "../../app/route";
+import hospital from "../landing/hospital.json";
 import "./simulator.css";
 
 export interface SimulatorHostProps {
   zone: Zone;
+  hospitalTool?: HospitalTool;
   onExit: () => void;
   onHome: () => void;
   onZoneChange: (zoneId: string) => void;
@@ -26,14 +29,20 @@ type Connection = {
 /** Opens the external street & flood simulator for a zone, or explains how to plug one in. */
 export function SimulatorHost({
   zone,
+  hospitalTool,
   onExit,
   onHome,
   onZoneChange,
 }: SimulatorHostProps) {
-  const url = useMemo(
-    () => simulatorUrl(import.meta.env.VITE_SIMULATOR_URL, zone, window.location.origin),
-    [zone],
-  );
+  const url = useMemo(() => {
+    const target = simulatorUrl(import.meta.env.VITE_SIMULATOR_URL, zone, window.location.origin);
+    if (target && hospitalTool) {
+      const { preset, vehicle, dest, hospital: facility } = hospital;
+      const params = { preset, vehicle, dest, hospital: facility, panel: hospitalTool };
+      for (const [key, value] of Object.entries(params)) target.searchParams.set(key, value);
+    }
+    return target;
+  }, [zone, hospitalTool]);
   const frame = useRef<HTMLIFrameElement>(null);
   const dialog = useRef<HTMLElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -159,12 +168,12 @@ export function SimulatorHost({
     >
       <div className="sim-bar">
         <button type="button" className="sim-back" onClick={onExit}>
-          ← Home
+          {hospitalTool ? "← Saved trip" : "← Home"}
         </button>
         <div className="sim-title">
-          <span className="sim-eyebrow">
-            {url ? "flŭd · Flood simulation" : "Selected Houston area"}
-          </span>
+          {url ? <span className="sim-wordmark">
+            <img src={`${import.meta.env.BASE_URL}flud-logo.png`} width="28" height="28" alt="" /> flŭd
+          </span> : <span className="sim-eyebrow">Selected Houston area</span>}
           <h2 id="sim-title" ref={heading} tabIndex={-1}>
             {zone.name}
           </h2>
@@ -223,9 +232,9 @@ export function SimulatorHost({
               <span>
                 {connection.message || "Loading flŭd simulation…"}
               </span>
-              {(connection.phase === "slow" ||
-                connection.phase === "error") && (
+              {(connection.phase === "slow" || connection.phase === "error" || connection.message) && (
                 <div className="sim-status-actions">
+                  <a href="#/hospital">Offline example</a>
                   <button
                     type="button"
                     onClick={() => setRetry((value) => value + 1)}
@@ -247,11 +256,9 @@ export function SimulatorHost({
             Simulation unavailable
           </div>
           <div className="sim-editor-callout">
-            <button type="button" className="sim-primary" onClick={onHome}>
-              Back to flŭd home <span aria-hidden="true">↗</span>
-            </button>
+            <a className="sim-primary" href="#/hospital">Offline example <span aria-hidden="true">→</span></a>
             <p>
-              Return home or choose another Houston area.
+              Compare the saved ambulance trip while the interactive map is unavailable.
             </p>
           </div>
           <p className="sim-area-note">{zone.summary}</p>

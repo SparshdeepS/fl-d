@@ -15,7 +15,7 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import type { Meta, Scenario } from '../lib/api'
-import type { ReactNode } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import { DURATION_RANGE, DURATION_STEP, formatRate, RAIN_RANGE } from '../lib/forecast'
 import { useLang } from '../lib/i18n'
 import { Panel, SectionTitle, Slider } from './ui'
@@ -49,9 +49,24 @@ type Props = {
   embedded: boolean
 }
 
-export default function ControlPanel({ meta, weatherLabel, controls, preset, onControls, onPreset, playing, onPlay, onStop, onCollapse, embedded, eventControls }: Props) {
+export default function ControlPanel({ meta, weatherLabel, controls: committed, preset, onControls, onPreset, playing, onPlay, onStop, onCollapse, embedded, eventControls }: Props) {
   const { t } = useLang()
-  const set = (k: keyof Scenario) => (v: number) => onControls({ ...controls, [k]: v })
+  // Keep the value and total local during a drag. Only a completed edit needs
+  // a new flood prediction, road routing, building colors and rain animation.
+  const [draft, setDraft] = useState<Scenario | null>(null)
+  const dragging = useRef<HTMLInputElement | null>(null)
+  const controls = draft ?? committed
+  const set = (k: keyof Scenario) => (v: number) => {
+    const next = { ...controls, [k]: v }
+    if (dragging.current) setDraft(next)
+    else onControls(next)
+  }
+  const finish = ({ target }: { target: EventTarget }) => {
+    if (dragging.current !== target) return
+    dragging.current = null
+    if (draft && (Object.keys(draft) as (keyof Scenario)[]).some(key => draft[key] !== committed[key])) onControls(draft)
+    setDraft(null)
+  }
   const total = controls.rain * controls.duration
   const scenarios = Object.entries(meta.presets).filter(([key]) => key !== 'shower')
   return (
@@ -69,45 +84,26 @@ export default function ControlPanel({ meta, weatherLabel, controls, preset, onC
         <button
           type="button"
           onClick={onCollapse}
-          className="grid h-7 w-7 place-items-center rounded-lg text-slate-400 hover:bg-white/[0.06] hover:text-white"
+          className="sim-view-map"
           aria-label={t.cpCollapse}
           title={t.impCollapseShort}
         >
           <PanelLeftClose className="h-4 w-4" />
+          <span>{t.viewMap}</span>
         </button>
       </header>
 
       <div className="space-y-4 overflow-y-auto px-3.5 py-3">
-        {eventControls}
         <section>
-          <button type="button" className="storm-weather" onClick={() => onPreset('current')}
-            aria-label={t.cpCurrent} aria-pressed={preset === 'current'}>
-            <CloudSun size={32} strokeWidth={1.35} aria-hidden="true" />
-            <span>{t.cpCurrent}<strong>{weatherLabel}</strong></span>
-            <i aria-hidden="true" />
-          </button>
-          <div className="storm-table">
-            <div className="storm-columns"><span>{t.cpPresets}</span><span>{t.cpRainfallCol}</span></div>
-            {scenarios.map(([key, p]) => {
-              const Icon = PRESET_ICON[key] ?? CloudRain
-              const tr = t.presets[key]
-              return <button type="button" key={key} title={tr?.blurb ?? p.blurb} aria-label={tr?.label ?? p.label}
-                aria-pressed={preset === key} onClick={() => onPreset(key)}>
-                <Icon size={16} aria-hidden="true" /><span>{tr?.label ?? p.label}</span>
-                <small>{p.rain} mm/h</small>
-              </button>
-            })}
-          </div>
-          <p className="storm-preset-note">
-            {t.cpPresetNote}
-          </p>
-        </section>
-
-        <section>
-          <SectionTitle right={<span className="font-mono text-[10.5px] text-slate-500">{preset ? t.cpPreset : t.cpCustom}</span>}>
+          <SectionTitle right={<span className="font-mono text-[10.5px] text-slate-500">{preset && !draft ? t.cpPreset : t.cpCustom}</span>}>
             {t.cpParams}
           </SectionTitle>
-          <div className="space-y-4">
+          <div className="space-y-4" onPointerDownCapture={event => {
+            if (event.isPrimary && event.button === 0 && event.target instanceof HTMLInputElement) {
+              dragging.current = event.target
+              event.target.setPointerCapture(event.pointerId)
+            }
+          }} onPointerUp={finish} onPointerCancel={finish} onLostPointerCapture={finish} onBlur={finish}>
             <Slider
               icon={CloudRain}
               label={t.cpRain}
@@ -154,10 +150,36 @@ export default function ControlPanel({ meta, weatherLabel, controls, preset, onC
               display={`${Math.round(controls.clog * 100)}%`}
               sub={t.cpClogSub}
               accent="#9dbbd5"
-              onChange={(v) => onControls({ ...controls, clog: v / 100 })}
+              onChange={(v) => set('clog')(v / 100)}
             />
           </div>
         </section>
+
+        <section>
+          <div className="storm-table">
+            <div className="storm-columns"><span>{t.cpPresets}</span><span>{t.cpRainfallCol}</span></div>
+            {scenarios.map(([key, p]) => {
+              const Icon = PRESET_ICON[key] ?? CloudRain
+              const tr = t.presets[key]
+              return <button type="button" key={key} title={tr?.blurb ?? p.blurb} aria-label={tr?.label ?? p.label}
+                aria-pressed={preset === key} onClick={() => onPreset(key)}>
+                <Icon size={16} aria-hidden="true" /><span>{tr?.label ?? p.label}</span>
+                <small>{p.rain} mm/h</small>
+              </button>
+            })}
+          </div>
+          <p className="storm-preset-note">
+            {t.cpPresetNote}
+          </p>
+        </section>
+
+        {eventControls}
+        <button type="button" className="storm-weather" onClick={() => onPreset('current')}
+          aria-label={t.cpCurrent} aria-pressed={preset === 'current'}>
+          <CloudSun size={32} strokeWidth={1.35} aria-hidden="true" />
+          <span>{t.cpCurrent}<strong>{weatherLabel}</strong></span>
+          <i aria-hidden="true" />
+        </button>
 
         <section>
           {playing ? (

@@ -1,7 +1,7 @@
 @import 'tailwindcss';
 @import '@fontsource-variable/source-sans-3/index.css';
 .sim-deck-surface { position: absolute; inset: 0; }
-.sim-route-dot { position: absolute; left: 0; top: 0; width: 22px; height: 22px; border: 4px solid #10b981; border-radius: 50%; background: white; pointer-events: none; visibility: hidden; }
+.sim-route-dot { position: absolute; left: 0; top: 0; width: 15px; height: 15px; border: 3px solid #83551b; border-radius: 50%; background: white; pointer-events: none; visibility: hidden; }
 @theme {
  --font-sans:'Source Sans 3 Variable',sans-serif; --font-mono:ui-monospace,'Cascadia Mono',Menlo,monospace;
  --radius-md:2px; --radius-lg:2px; --radius-xl:2px; --radius-2xl:2px;
@@ -44,7 +44,7 @@ button,select,input { font:inherit; } button { cursor:pointer; } button:disabled
 .sim-layer-options button { flex:1; display:flex; justify-content:center; align-items:center; gap:6px; padding:8px; border:0; background:transparent; color:var(--sim-dim); font-size:13px; } .sim-layer-options button+button { border-left:1px solid var(--sim-rule); } .sim-layer-options button[aria-pressed=true] { color:var(--sim-amber); background:#243647; }
 .sim-layer-unit { color:var(--sim-dim); font-size:12px; margin:16px 0 8px; } .sim-ramp { display:flex; } .sim-ramp>div { flex:1; text-align:center; font-size:11px; font-variant-numeric:tabular-nums; color:var(--sim-dim); } .sim-ramp i { display:block; height:7px; margin-bottom:6px; }
 .sim-water-toggle { display:flex; align-items:center; gap:8px; width:100%; padding:8px 12px; border:1px solid var(--sim-rule); background:transparent; color:var(--sim-dim); } .sim-water-toggle[aria-pressed=true] { color:#a2c1c6; border-color:#597b83; }
-.sim-route-key { display:grid; grid-template-columns:24px 1fr; gap:12px 8px; margin:0; align-items:center; font-size:13px; } .sim-route-key dd { margin:0; } .sim-route-key i { display:block; width:24px; border-top:3px solid #6ee7b7; } .sim-route-key .route-closed { border-color:#f85252; } .sim-route-key .route-dry { border-top:2px dashed #d5e0eb; } .sim-layer-note { color:var(--sim-dim); font-size:12px; line-height:18px; margin:0; }
+.sim-route-key { display:grid; grid-template-columns:24px 1fr; gap:12px 8px; margin:0; align-items:center; font-size:13px; } .sim-route-key dd { margin:0; } .sim-route-key i { display:block; width:24px; border-top:3px solid #ffd080; } .sim-route-key .route-closed { border-color:#f85252; } .sim-route-key .route-dry { border-top:2px dashed #d5e0eb; } .sim-layer-note { color:var(--sim-dim); font-size:12px; line-height:18px; margin:0; }
 .sim-transport { display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:center; gap:20px; padding:12px 16px; border-top:1px solid var(--sim-rule); background:var(--sim-bg); }
 .sim-play { display:flex; gap:8px; align-items:center; justify-content:center; min-height:44px; min-width:112px; padding:8px 16px; color:#151c25; background:#83b6dd; border:1px solid #83b6dd; font-size:14px; font-weight:600; } .sim-play:hover { background:#9bc7e8; }
 .sim-time { min-width:0; } .sim-time>div { display:flex; justify-content:space-between; gap:12px; font-size:13px; font-variant-numeric:tabular-nums; } .sim-time strong { font-weight:500; white-space:nowrap; } .sim-time span { color:var(--sim-dim); }
@@ -77,6 +77,24 @@ button,select,input { font:inherit; } button { cursor:pointer; } button:disabled
 .sim-embed-title span { margin-left:12px; color:var(--sim-dim); font-size:12px; font-weight:400; }
 @media(max-width:760px) { .is-embedded.sim-shell { grid-template-rows:44px minmax(0,1fr) 112px; } .sim-embed-title { font-size:13px; } .sim-embed-title span { display:none; } }
 
+.sim-panel .sim-view-map {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #c6dae5;
+  min-height: 44px;
+  min-width: 44px;
+  border: 1px solid var(--sim-rule);
+  border-radius: 4px;
+}
+.sim-panel .sim-view-map:hover { background: #2d4353; }
+.sim-view-map span { display: none; }
+@media (max-width: 760px) {
+  .sim-panel .sim-view-map { padding: 0 12px; gap: 6px; background: #9ce4d4; color: #0b2626; font-size: 14px; font-weight: 600; }
+  .sim-panel .sim-view-map:hover { background: #c0f6e9; }
+  .sim-view-map span { display: inline; }
+  .sim-view-map svg { display: none; }
+}
 .storm-console { background:#17212a; border-radius:5px; }
 .storm-console > header { padding:14px 18px; background:#121b23; }
 .storm-console h2 { font:normal 25px/1.15 Georgia,serif; }
@@ -119,11 +137,9 @@ button,select,input { font:inherit; } button { cursor:pointer; } button:disabled
 .storm-draw p { flex-basis:100%; text-align:center; }
 .storm-draw button { min-height:44px; }
 .storm-draw .storm-apply { border-color:var(--sim-amber); color:var(--sim-amber); }
-.sim-storm-side{position:absolute;z-index:4;left:12px;top:12px;bottom:12px;width:320px;max-width:calc(50% - 24px)}
 .route-pick-start{display:flex;align-items:center;gap:8px;width:100%;padding:9px 12px;background:#223647;color:#c9e4f4;border:1px solid #587c96;text-align:left;font-size:13px}.route-pick-start:hover{background:#30495c}
 .route-pick-hint{position:absolute;z-index:4;left:50%;top:12px;transform:translateX(-50%);max-width:calc(100% - 24px);padding:8px 12px;background:#1c2632;border:1px solid #729ab9;color:#e7f2fa;font-size:13px}.route-pick-hint button{margin-left:8px;min-height:40px;padding:6px 10px;border:1px solid #607b90;background:#263b4d;color:#e7f2fa}
 @media (761px <= width < 1050px) {
-  .sim-storm-side { width: 27vw; }
   .sim-panel-host { width: 34vw; }
   .has-panel .sim-map-controls { right: calc(34vw + 24px); }
 }
@@ -134,8 +150,8 @@ button,select,input { font:inherit; } button { cursor:pointer; } button:disabled
   --dock-left: 0px;
   --dock-right: 0px;
 }
-.sim-shell.dock-storm, .sim-shell.dock-both { --dock-left: var(--dock-width); }
-.sim-shell.dock-right, .sim-shell.dock-both { --dock-right: var(--dock-width); }
+.sim-shell.dock-storm { --dock-left: var(--dock-width); }
+.sim-shell.dock-right { --dock-right: var(--dock-width); }
 .sim-map { inset-inline: var(--dock-left) var(--dock-right); }
 .sim-summary { left: calc(var(--dock-left) + 16px); }
 .sim-impact-strip {
@@ -163,12 +179,12 @@ button,select,input { font:inherit; } button { cursor:pointer; } button:disabled
 .sim-panel > header { background: #141f29; }
 .sim-play { border-radius: 0; }
 @media (min-width: 761px) {
-  .sim-shell .sim-panel-host, .sim-shell .sim-storm-side {
+  .sim-shell .sim-panel-host {
     inset: 0 0 0 auto;
     width: var(--dock-width);
     max-width: none;
   }
-  .sim-shell.dock-storm .sim-panel-host, .sim-shell .sim-storm-side { inset-inline: 0 auto; }
+  .sim-shell.dock-storm .sim-panel-host { inset-inline: 0 auto; }
   .sim-shell .sim-map-controls { right: 12px; }
 }
 @media (min-width: 761px) and (max-width: 1050px) {
@@ -208,4 +224,46 @@ button,select,input { font:inherit; } button { cursor:pointer; } button:disabled
 }
 @media (max-width: 440px) {
   .sim-brand > span { display: none; }
+}
+.sim-route-dot[data-dry=true] { border-color: #187565; }
+.sim-trip {
+  position: absolute;
+  left: calc(var(--dock-left) + 14px);
+  top: 116px;
+  z-index: 2;
+  width: min(286px, calc(100% - var(--dock-left) - var(--dock-right) - 28px));
+  padding: 5px;
+  border: 1px solid #506878;
+  border-radius: 6px;
+  background: #101f29;
+  color: #dce9ef;
+}
+.is-embedded .sim-trip { top: 14px; }
+.sim-trip > div { display: flex; gap: 4px; }
+.sim-trip button {
+  flex: 1;
+  display: grid;
+  grid-template-columns: auto auto;
+  align-items: center;
+  justify-content: center;
+  column-gap: 6px;
+  padding: 5px;
+  font-size: 14px;
+  border-radius: 3px;
+}
+.sim-trip button strong { grid-column: 1 / -1; font-size: 18px; font-variant-numeric: tabular-nums; line-height: 1.2; }
+.sim-trip button:hover { background: #243846; }
+.sim-trip button[aria-pressed=true] { background: #9ce4d4; color: #0b2626; }
+.sim-trip button:last-child[aria-pressed=true] { background: #ffd080; }
+.sim-trip p { margin: 5px 0 0; text-align: center; font-size: 14px; }
+@media (max-width: 760px) {
+  .sim-header .sim-embed-title { display: none; }
+  .is-embedded .sim-header nav { width: 100%; justify-content: space-between; }
+  .is-embedded .sim-header nav button { flex: 1; min-width: 0; font-size: 10px; }
+  .sim-trip { left: 12px; top: 100px; width: min(260px, calc(100% - 24px)); }
+  .sim-trip p { font-size: 13px; }
+  .sim-trip button strong { font-size: 16px; }
+}
+@media (max-height: 485px) {
+  .sim-trip ~ .sim-impact-strip { display: none; }
 }

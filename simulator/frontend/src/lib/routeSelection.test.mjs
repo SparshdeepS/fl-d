@@ -1,9 +1,43 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { sameRouteSelection } from './routeSelection.ts'
+import { readTrip, sameRouteSelection, tripTime } from './routeSelection.ts'
 
 const request = { rain: 25, duration: 1, surge: 0, clog: .1,
   vehicle: 'ambulance', hospital: 'hospital-a', dest_lonlat: [-95.38, 29.76] }
+
+const controls = { rain: 75, duration: 4, surge: 0, clog: 0.45 }
+const meta = {
+  region: { id: 'area' },
+  presets: { taxday: { ...controls, label: 'Extreme rainfall' } },
+  hospitals: [{ id: 'hospital-a' }],
+  neighborhoods: [{ id: 'neighborhood' }],
+  vehicles: { ambulance: { clearance_m: 0.3 } },
+}
+const link = { preset: 'taxday', vehicle: 'ambulance', hospital: 'hospital-a', dest: 'neighborhood' }
+
+test('round travel times before splitting them into minutes and seconds', () => {
+  assert.equal(tripTime(0), '0 s')
+  assert.equal(tripTime(59.6), '1 min')
+  assert.equal(tripTime(110.8), '1 min 51 s')
+  assert.equal(tripTime(405.1), '6 min 45 s')
+})
+
+test('a trip opens the requested panel with values from the catalog', () => {
+  for (const panel of ['storm', 'impact', 'relief']) {
+    const query = new URLSearchParams({ ...link, zone: 'area', panel, rain: '500' })
+    assert.deepEqual(readTrip(meta, query), { ...link, controls, panel })
+  }
+})
+
+test('ordinary zone links and incomplete, unsupported or mismatched trips do not open a preset', () => {
+  assert.equal(readTrip(meta, new URLSearchParams({ zone: 'area' })), null)
+  const valid = { ...link, zone: 'area', panel: 'storm' }
+  for (const key of Object.keys(valid)) {
+    for (const bad of ['', 'unknown', 'constructor', '__proto__']) {
+      assert.equal(readTrip(meta, new URLSearchParams({ ...valid, [key]: bad })), null)
+    }
+  }
+})
 
 test('continuous storm edits permit intermediate results while newer inputs are queued', () => {
   for (let rain = 26; rain < 150; rain++) {

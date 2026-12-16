@@ -143,7 +143,7 @@ for (const id of zones) {
     try {
       step('product-landing-area-simulator')
       await page.goto(atlas, { waitUntil: 'domcontentloaded' })
-      await tap(page, page.getByRole('link', { name: 'Open flŭd', exact: true }), mobile)
+      await tap(page, page.getByRole('link', { name: 'Choose an area', exact: true }), mobile)
       await page.waitForURL(url => url.hash === '#/simulate')
       const areas = page.getByRole('navigation', { name: 'Houston simulation areas' })
       await tap(page, areas.locator(`a[href="#/zone/${id}"]`), mobile)
@@ -198,7 +198,7 @@ for (const id of zones) {
       await until(() => responses.length > beforeClear && responses.at(-1).scenario.rain === meta.presets[clearKey].rain, 'Reviewed route scenario response missing')
       await tap(page, frame.getByRole('button', { name: 'Collapse storm controls', exact: true }), mobile)
       await tap(page, frame.getByRole('button', { name: 'Impact and routing', exact: true }), mobile)
-      const destination = frame.getByRole('combobox', { name: 'Destination hospital', exact: true })
+      const destination = frame.getByRole('combobox', { name: 'Destination', exact: true })
       if (await destination.inputValue() !== pin.hospital.id) {
         const beforeHospital = responses.length
         await destination.selectOption(pin.hospital.id)

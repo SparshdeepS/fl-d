@@ -26,7 +26,7 @@ import type { PreparedBuildings } from '../lib/buildingGeometry'
 import { useRouteMarker } from './useRouteMarker'
 import { accessColor, buildingFloodColor, ROAD_BLOCKED, roadColor } from '../lib/colors'
 import { decodeClosures, isRoadClosed, streetWater, streetWidth, type WaterSymbol } from '../lib/floodMapGeometry'
-import { fitEventTrack } from '../lib/trackCamera'
+import { fitEventTrack, fitTrip } from '../lib/trackCamera'
 import { ROAD_WATER } from './roadWaterExtension'
 import { stormMapLayers } from './stormMapLayers'
 import type { Place } from '../lib/relief'
@@ -99,6 +99,7 @@ type Props = {
   tripStart?: LonLat | null
   tripEnd?: LonLat | null
   routeResult: SimResult | null
+  dry: boolean
   /** Ranked places from the Equity & Relief Priorities panel, drawn while it is open. */
   relief?: { places: Place[]; highlighted: string | null; locate: { geoid: string; n: number } | null } | null
   /** False until the user picks a starting point: the route, start pin and moving dot stay hidden. */
@@ -120,7 +121,7 @@ type Props = {
 function useDecodedImage(url?: string) {
   const [decoded, setDecoded] = useState<{ url: string; image: HTMLImageElement } | null>(null)
   useEffect(() => {
-    if (!url) return
+    if (!url || url === decoded?.url) return
     let alive = true
     const im = new Image()
     im.src = url
@@ -130,11 +131,11 @@ function useDecodedImage(url?: string) {
     return () => {
       alive = false
     }
-  }, [url])
+  }, [url, decoded?.url])
   return decoded && decoded.url === url ? decoded.image : null
 }
 
-function MapView({ meta, roads, buildings, result, buildingMode, showWater, storm, onPick, eventTrack = NO_TRACK, pickingTrack = false, relief = null, showRoute = true, pickingRoute, tripStart, tripEnd, routeResult, pickingHome = false, onPickHome, homeBuilding = null, flyTo = null, centerRef }: Props) {
+function MapView({ meta, roads, buildings, result, buildingMode, showWater, storm, onPick, eventTrack = NO_TRACK, pickingTrack = false, relief = null, showRoute = true, pickingRoute, tripStart, tripEnd, routeResult, dry, pickingHome = false, onPickHome, homeBuilding = null, flyTo = null, centerRef }: Props) {
   const { t } = useLang()
   const deckRef = useRef<DeckGLRef>(null)
   const surface = useRef<HTMLDivElement>(null)
@@ -336,8 +337,8 @@ function MapView({ meta, roads, buildings, result, buildingMode, showWater, stor
   }, [overlay, showWater, meta, roads, buildings, roadIdx, edgeDepth, closures, bldDepth, access, clearance, buildingMode, resultKey])
 
   const route = showRoute ? (tripEnd ? routeResult?.trip : routeResult?.route) : undefined
-  const cur = route?.current
-  const selectedHospital = result?.route.hospital.id
+  const cur = dry ? route?.dry : route?.current
+  const selectedHospital = routeResult?.route.hospital.id
   const hasTrack = eventTrack.length > 0
   const activeTrack = pickingTrack ? NO_TRACK : result?.spatial?.active_track ?? NO_TRACK
   const flowPaths = showWater && !pickingTrack ? result?.spatial?.flow_paths ?? NO_FLOW : NO_FLOW
@@ -345,6 +346,28 @@ function MapView({ meta, roads, buildings, result, buildingMode, showWater, stor
     () => stormMapLayers(eventTrack, activeTrack, flowPaths, pickingTrack),
     [eventTrack, activeTrack, flowPaths, pickingTrack],
   )
+  // Reframe on endpoint or viewport changes. Comparing two conditions, editing
+  // rain and panning should all preserve the chosen camera.
+  const routeKey = route && tripStart && !hasTrack && !relief && !pickingHome && !pickingRoute
+    ? [tripStart, tripEnd ?? selectedHospital].join('|') : ''
+  const [shortLabels, setShortLabels] = useState(false)
+  const lastRoute = useRef(route)
+  lastRoute.current = route
+  useEffect(() => {
+    const map = surface.current
+    if (!map || !routeKey) return
+    const resize = new ResizeObserver(() => {
+      const data = lastRoute.current
+      const points = [...(data?.dry?.coords ?? []), ...(data?.current?.coords ?? [])]
+      if (!points.length) return
+      const { width, height } = map.getBoundingClientRect()
+      setShortLabels(width < 540)
+      const embedded = Boolean(map.closest('.is-embedded'))
+      setView(current => fitTrip(current, points, width, height, embedded))
+    })
+    resize.observe(map)
+    return () => resize.disconnect()
+  }, [routeKey])
   const { marker, projectMarker } = useRouteMarker(deckRef, cur?.coords)
   const afterRender = () => {
     projectMarker()
@@ -361,7 +384,7 @@ function MapView({ meta, roads, buildings, result, buildingMode, showWater, stor
   const routeLayers = useMemo(() => {
     if (!route) return []
     const layers = []
-    if (route.dry) {
+    if (!dry && route.dry) {
       layers.push(
         new PathLayer({
           id: 'route-dry',
@@ -377,7 +400,7 @@ function MapView({ meta, roads, buildings, result, buildingMode, showWater, stor
         }),
       )
     }
-    if (route.blocked.length) {
+    if (!dry && route.blocked.length) {
       layers.push(
         new PathLayer({
           id: 'route-blocked',
@@ -411,8 +434,8 @@ function MapView({ meta, roads, buildings, result, buildingMode, showWater, stor
           id: 'route-glow',
           data: [cur.coords],
           getPath: (d: LonLat[]) => d,
-          getColor: [52, 211, 153, 70],
-          getWidth: hasTrack ? 7 : 16,
+          getColor: [8, 28, 37, 225],
+          getWidth: hasTrack ? 7 : 10,
           widthUnits: 'pixels',
           capRounded: true,
           jointRounded: true,
@@ -422,7 +445,7 @@ function MapView({ meta, roads, buildings, result, buildingMode, showWater, stor
           id: 'route-now',
           data: [cur.coords],
           getPath: (d: LonLat[]) => d,
-          getColor: [52, 211, 153, 255],
+          getColor: dry ? [156, 228, 212, 255] : [255, 208, 128, 255],
           getWidth: hasTrack ? 3 : 6,
           widthUnits: 'pixels',
           capRounded: true,
@@ -432,7 +455,7 @@ function MapView({ meta, roads, buildings, result, buildingMode, showWater, stor
       )
     }
     return layers
-  }, [route, cur, hasTrack])
+  }, [route, cur, hasTrack, dry])
 
   const reliefLayers = useMemo(() => {
     if (!relief?.places.length) return []
@@ -511,10 +534,10 @@ function MapView({ meta, roads, buildings, result, buildingMode, showWater, stor
     const dest = !tripEnd && showRoute ? routeResult?.route.dest : undefined
     const labels = [
       ...meta.neighborhoods.filter((n) => n.id !== dest?.id).map((n) => ({ text: n.name, pos: [n.lon, n.lat], kind: 'hood' })),
-      ...hospitals.filter((h) => h.active).map((h) => ({ text: `${dest ? t.mapDestination : t.mapSelectedHospital} · ${h.name}`, pos: [h.lon, h.lat], kind: 'hosp' })),
+      ...hospitals.filter((h) => h.active).map((h) => ({ text: dest ? (shortLabels ? t.mapDestination : h.name) : `${t.mapSelectedHospital} · ${h.name}`, pos: [h.lon, h.lat], kind: 'hosp' })),
       ...(tripEnd ? [{ text: t.mapDestPin, pos: tripEnd, kind: 'dest' }] : []),
       ...(tripEnd && tripStart ? [{ text: t.mapStart, pos: tripStart, kind: 'dest' }] : []),
-      ...(dest ? [{ text: `${t.mapStart} · ${dest.name}`, pos: [dest.lon, dest.lat], kind: 'dest' }] : []),
+      ...(dest ? [{ text: shortLabels ? t.mapStart : dest.name, pos: [dest.lon, dest.lat], kind: 'start' }] : []),
     ]
     return [
       new TextLayer({
@@ -524,13 +547,17 @@ function MapView({ meta, roads, buildings, result, buildingMode, showWater, stor
         getPosition: (d: { pos: number[] }) => d.pos as [number, number],
         getSize: (d: { kind: string }) => (d.kind === 'hood' ? 11 : 13),
         getColor: (d: { kind: string }) => (d.kind === 'hood' ? [203, 213, 225, 200] : [255, 255, 255, 255]),
-        getPixelOffset: (d: { kind: string }) => (d.kind === 'hood' ? [0, 0] : [0, -34]),
+        getPixelOffset: (d: { kind: string }) => {
+          if (d.kind === 'hood') return [0, 0]
+          if (d.kind === 'start') return [0, 24]
+          return [0, d.kind === 'hosp' && dest ? 36 : -34]
+        },
         fontFamily: '"Source Sans 3 Variable", sans-serif',
         fontWeight: 600,
         characterSet: 'auto',
         background: true,
         getBackgroundColor: (d: { kind: string }) =>
-          d.kind === 'hosp' ? [127, 29, 29, 220] : d.kind === 'dest' ? [8, 51, 68, 230] : [8, 13, 24, 150],
+          d.kind === 'hosp' ? [127, 29, 29, 220] : d.kind !== 'hood' ? [8, 51, 68, 230] : [8, 13, 24, 150],
         backgroundPadding: [6, 3],
         parameters: FLAT,
       }),
@@ -562,7 +589,7 @@ function MapView({ meta, roads, buildings, result, buildingMode, showWater, stor
           ]
         : []),
     ]
-  }, [meta, tripEnd, tripStart, routeResult, showRoute, selectedHospital, t])
+  }, [meta, tripEnd, tripStart, routeResult, showRoute, selectedHospital, shortLabels, t])
 
   const getTooltip = ({ layer, index }: PickingInfo) => {
     if (!layer || index < 0) return null
@@ -596,7 +623,7 @@ function MapView({ meta, roads, buildings, result, buildingMode, showWater, stor
     if (layer.id === 'buildings') {
       const d = (bldDepth?.[index] ?? 0) / 100
       const a = access?.[index]
-      const acc = a === undefined ? '' : a === CUT_OFF ? t.tipNoRoute : t.tipResponse((a / 10).toFixed(1))
+      const acc = dry || a === undefined ? '' : a === CUT_OFF ? t.tipNoRoute : t.tipResponse((a / 10).toFixed(1))
       return {
         text: [
           buildings.name[index] ?? buildings.kind[index].replace(/_/g, ' '),
@@ -613,8 +640,16 @@ function MapView({ meta, roads, buildings, result, buildingMode, showWater, stor
   return (
     <><div ref={surface} className={hasTrack ? 'sim-deck-surface has-storm-track' : 'sim-deck-surface'} onPointerDownCapture={startGroundTap} onPointerMoveCapture={moveGroundTap} onPointerUpCapture={finishGroundTap} onPointerCancelCapture={() => { pointers.current.clear(); groundTap.current = null }} onContextMenuCapture={() => { groundTap.current = null }}><DeckGL
       ref={deckRef}
+      useDevicePixels={Math.min(window.devicePixelRatio, 1.5)}
       viewState={view}
-      onViewStateChange={({ viewState }) => setView(viewState as ViewState)}
+      onViewStateChange={({ viewState }) => {
+        // Deck also emits the previous camera when its canvas is resized.
+        // That notification can arrive after the route fit in the same frame.
+        const { longitude, latitude, pitch, bearing, zoom } = viewState as ViewState
+        if (view.longitude === longitude && view.latitude === latitude && view.zoom === zoom &&
+          view.pitch === pitch && view.bearing === bearing) return
+        setView({ longitude, latitude, pitch, bearing, zoom })
+      }}
       controller={{ inertia: 250 }}
       getCursor={({ isDragging }) => isDragging ? 'grabbing' : (pickingTrack || pickingRoute || pickingHome) ? 'crosshair' : 'grab'}
       onInteractionStateChange={({ isDragging }) => { if (isDragging) groundTap.current = null }}
@@ -628,15 +663,15 @@ function MapView({ meta, roads, buildings, result, buildingMode, showWater, stor
         openingStage > 1 && routeLayers,
         openingStage > 1 && markerLayers,
         openingStage > 1 && reliefLayers[1], // rank badges stay readable above place labels
-        openingStage > 1 && eventLayers,
+        openingStage > 1 && !dry && eventLayers,
       ]}
       effects={lighting.effects}
       getTooltip={getTooltip}
     >
-      <Map reuseMaps mapStyle={BASEMAP} onError={() => setImageryWarning(true)} attributionControl={{ compact: false, customAttribution: t.mapAttribution }}>
+      <Map reuseMaps pixelRatio={Math.min(window.devicePixelRatio, 1.5)} mapStyle={BASEMAP} onError={() => setImageryWarning(true)} attributionControl={{ compact: false, customAttribution: t.mapAttribution }}>
         <ScaleControl position="bottom-left" unit="metric" maxWidth={100} />
       </Map>
-    </DeckGL><span ref={marker} className="sim-route-dot" aria-hidden="true" /></div>
+    </DeckGL><span ref={marker} className="sim-route-dot" data-dry={dry} aria-hidden="true" /></div>
     {imageryWarning && <p className="sim-imagery-warning" role="status">{t.mapImagery}</p>}
     <div className="sim-map-controls" ref={controlsRef} role="group" aria-label={t.mapCamera}>
       <button type="button" aria-label={t.mapZoomIn} onClick={() => setView((current) => ({ ...current, zoom: Math.min(19, current.zoom + 0.5) }))}><Plus size={18} /></button>

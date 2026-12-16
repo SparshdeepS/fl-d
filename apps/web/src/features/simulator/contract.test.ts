@@ -71,6 +71,15 @@ describe("simulator contract", () => {
 });
 
 describe("routes", () => {
+  it("round-trips saved conditions and all three hospital tools", () => {
+    for (const view of ["dry", "flooded", "storm", "impact", "relief"] as const) {
+      const route = { name: "hospital", view } as const;
+      const hash = view === "dry" ? "#/hospital" : `#/hospital/${view}`;
+      expect(routeHash(route)).toBe(hash);
+      expect(parseRoute(hash)).toEqual(route);
+    }
+    expect(parseRoute("#/hospital/unknown")).toEqual({ name: "landing" });
+  });
   it("round-trips landing, earth and zone routes", () => {
     for (const route of [{ name: "choose" }, { name: "landing" }, { name: "zone", zoneId: zone.id }] as const)
       expect(parseRoute(routeHash(route))).toEqual(route);

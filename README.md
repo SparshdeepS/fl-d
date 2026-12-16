@@ -3,18 +3,22 @@
 See how flooding disrupts a community, identify who loses access to essential
 services, and explore where relief should be prioritized.
 
-flŭd opens on a guided introduction to Houston. Choose one of five areas, design
-a storm, and watch modeled flood depths change on roads and 3D buildings. Then
-compare a trip in dry and flooded conditions, check which buildings lose modeled access to a hospital, and compare census
-tracts where flooding and social vulnerability overlap. All five areas run on
-flŭd's built-in flood simulator.
+**Compare the routes** opens a saved simulation of an ambulance trip from
+Houston’s Museum District to Red Duke Trauma Institute. Switch from **Dry** to
+**Flooded** to see where the usual route closes and how long the detour takes.
+This example works without a backend or a 3D renderer.
+
+With the simulator running, **Customize storm**, **Edit trip**, and **Relief
+priorities** open the same example in the interactive map. **Choose an area**
+opens any of the five Houston study areas. All travel times are scenario
+estimates that exclude live traffic and field conditions.
 
 ## Run locally
 
-To preview the landing page and **How it works** without preparing flood models,
+To try the saved trip and **How it works** without preparing flood models,
 run `pnpm install --frozen-lockfile` and `pnpm --filter web dev`. Open
-[localhost:5173](http://localhost:5173/) and select **Explore Houston** to see
-the Earth reveal. Follow the setup below for the interactive flood simulator.
+[localhost:5173](http://localhost:5173/) and select **Compare the routes**.
+**Explore Houston** still opens the globe. Follow the setup below for the interactive map.
 
 Use Node **22.16.0**, pnpm **10.12.1**, and Python **3.13**. Git is the team
 synchronization boundary. Pull before starting and read `AGENTS.md`, `STATUS.md`,
@@ -50,9 +54,10 @@ Python environment. Alternatively, point to a hosted simulator map using
 pnpm dev
 ```
 
-Open [flŭd](http://127.0.0.1:5173/) and select **Start a simulation**, or go
-directly to the [five-area chooser](http://127.0.0.1:5173/#/simulate). Start
-with an area whose regional data and model are prepared.
+Open [flŭd](http://127.0.0.1:5173/) and select **Compare the routes**, then **Flooded**.
+The [saved trip](http://127.0.0.1:5173/#/hospital) uses `medical-center-brays`
+when you edit it. The [area chooser](http://127.0.0.1:5173/#/simulate) lets you
+switch to any prepared region.
 `pnpm dev` and `pnpm dev:integrated` run the same local stack.
 
 | Local service | Address |
@@ -75,7 +80,8 @@ Choose a Houston area. Its street and building map opens inside flŭd with a
 four-step guide (the **Guide** button shows it again):
 
 1. **Design a storm.** In **Storm controls**, choose a scenario preset or set
-   rainfall, duration, sea surge and drain blockage. Optionally draw the storm's
+   rainfall, duration, sea surge and drain blockage. Release each slider to run
+   the model once. Optionally draw the storm's
    path on the map.
 2. **Simulate community impact.** Select **Animate** to step the scenario up and
    watch road segments and buildings change.

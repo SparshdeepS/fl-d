@@ -15,10 +15,11 @@ import {
 } from './lib/api'
 import { currentWeather, weatherLabel } from './lib/currentWeather'
 import { decodeClosures } from './lib/floodMapGeometry'
-import { sameRouteSelection } from './lib/routeSelection'
+import { readTrip, sameRouteSelection } from './lib/routeSelection'
 import ControlPanel from './components/ControlPanel'
 import EventControls, { insideRegion, MAX_TRACK_POINTS, type EventSettings } from './components/EventControls'
 import ImpactPanel from './components/ImpactPanel'
+import TripComparison from './components/TripComparison'
 import Legend from './components/Legend'
 import ReliefPanel, { FOCUS_PRIORITY, type ReliefFocus } from './components/ReliefPanel'
 import { assignBuildings, reliefPlan, tractNeeds, type ReliefData } from './lib/relief'
@@ -70,6 +71,8 @@ export default function App() {
   const [preset, setPreset] = useState<string | null>(null)
   const useInitialWeather = useRef(true)
   const [weather, setWeather] = useState<Awaited<ReturnType<typeof currentWeather>> | null>(null)
+  const [dryView, setDryView] = useState(false)
+  const [missingTrip, setMissingTrip] = useState(false)
   const [sound, setSound] = useState<AudioContext | null>(null)
   const stormSound = useRef<ReturnType<typeof createStormAudio> | null>(null)
   useEffect(() => {
@@ -88,8 +91,8 @@ export default function App() {
     }
   }, [sound])
   useEffect(() => {
-    stormSound.current?.update(meta?.region.id === region ? controls.rain : 0)
-  }, [sound, controls.rain, meta, region])
+    stormSound.current?.update(!dryView && meta?.region.id === region ? controls.rain : 0)
+  }, [sound, controls.rain, meta, region, dryView])
   const toggleSound = () => {
     if (sound) { setSound(null); return }
     const context = new AudioContext()
@@ -122,7 +125,6 @@ export default function App() {
   const [routePick, setRoutePick] = useState<'start' | 'end' | null>(null)
   const [tripEnd, setTripEnd] = useState<LonLat | null>(null)
   const [pickMessage, setPickMessage] = useState('')
-  const [sideStorm, setSideStorm] = useState(true)
   const [relief, setRelief] = useState<ReliefData | null>(null)
   const [reliefBudget, setReliefBudget] = useState(1_000_000)
   const [reliefFocus, setReliefFocus] = useState<ReliefFocus>('need')
@@ -136,7 +138,7 @@ export default function App() {
     if (next !== 'home') setHomeMode(false)
     setDraft(null)
     setRoutePick(null)
-    if (next === 'impact') setSideStorm(true)
+    setDryView(false)
     returnFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
     setPanel((current) => current === next ? null : next)
   }
@@ -156,7 +158,12 @@ export default function App() {
   }, [])
   useEffect(() => {
     if (!panel) return
-    const timer = requestAnimationFrame(() => panelRef.current?.querySelector<HTMLElement>('button,select,input')?.focus())
+    const timer = requestAnimationFrame(() => {
+      if (!returnFocus.current?.isConnected || returnFocus.current === document.body) {
+        returnFocus.current = document.querySelector<HTMLElement>('.sim-header [aria-expanded=true]')
+      }
+      panelRef.current?.querySelector<HTMLElement>('button,select,input')?.focus()
+    })
     const keydown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') { event.preventDefault(); closePanel(); return }
       if (!compact || event.key !== 'Tab') return
@@ -197,6 +204,8 @@ export default function App() {
     playingRef.current = false
     setPlaying(null)
     setScene(null)
+    setPanel(null)
+    setDryView(false)
     setMeta(null)
     setFrame(null)
     setEvent(null)
@@ -218,11 +227,18 @@ export default function App() {
     api.meta(region, load.signal)
       .then((meta) => {
         const { latitude, longitude } = meta.region.view
-        setPreset('current')
-        setControls(BASELINE)
-        setHospital(meta.hospitals[0]?.id ?? '')
-        // No starting point until the user picks one, so no route is drawn on arrival.
-        setDest({})
+        const trip = readTrip(meta, query)
+        setMissingTrip(!trip && query.has('panel') && query.has('dest') && EARTH_ZONE_ID === meta.region.id)
+        setPreset(trip?.preset ?? 'current')
+        setControls(trip?.controls ?? BASELINE)
+        setHospital(trip?.hospital ?? meta.hospitals[0]?.id ?? '')
+        setDest(trip ? { id: trip.dest } : {})
+        if (trip) {
+          useInitialWeather.current = false
+          setVehicle(trip.vehicle)
+          setGuide(false)
+          setPanel(trip.panel)
+        }
         setTripEnd(null)
         setRoutePick(null)
         setMeta(meta)
@@ -254,11 +270,14 @@ export default function App() {
   // Tell EarthLab the simulator is usable (clears its "Connecting to simulator…" notice).
   useEffect(() => {
     if (!EMBEDDED) return
-    if (scene && meta) window.parent.postMessage({ source: 'simulator', type: 'ready' }, '*')
-    else if (error) window.parent.postMessage({ source: 'simulator', type: 'status', message: error.includes('No simulation region has been built') ? 'No prepared simulator region is available' : 'Simulator API or region data could not load' }, '*')
+    if (error) {
+      const message = error.includes('No simulation region has been built')
+        ? 'No prepared simulator region is available' : 'Simulator API or region data could not load'
+      window.parent.postMessage({ source: 'simulator', type: 'status', message }, '*')
+    } else if (scene && meta) window.parent.postMessage({ source: 'simulator', type: 'ready' }, '*')
   }, [scene, meta, error])
 
-  // Stream completed scenario results while dragging; retain only the newest queued request.
+  // If several edits arrive while the model is running, queue only the latest.
   const inflight = useRef(false)
   const pending = useRef<SimRequest | null>(null)
   const send = useCallback((req: SimRequest) => {
@@ -273,7 +292,7 @@ export default function App() {
     api
       .simulate(forRegion, req)
       .then((r) => {
-        // A newer storm value must not starve rendering during continuous dragging.
+        // Keep the last usable storm result while a newer edit is queued.
         // A changed route endpoint/vehicle must still discard the old route.
         if (generation === playbackId.current && !playingRef.current && regionRef.current === forRegion &&
             (!pending.current || sameRouteSelection(req, pending.current))) {
@@ -313,6 +332,7 @@ export default function App() {
 
   const play = useCallback(async () => {
     if (playingRef.current) return
+    setDryView(false)
     const generation = ++playbackId.current
     pending.current = null
     playingRef.current = true
@@ -354,6 +374,7 @@ export default function App() {
 
   function applyTrack(track: LonLat[]) {
     stop()
+    setDryView(false)
     setFrame(null)
     setEvent(track.length ? { ...eventSettings, track } : null)
   }
@@ -379,12 +400,13 @@ export default function App() {
   // Keep input urgent; expensive map updates can yield while the slider moves.
   const deferredResult = useDeferredValue(result)
   // Which tract each building sits in: once per region, by the building's first vertex.
+  const needsTracts = panel === 'impact' || panel === 'relief'
   const buildingTracts = useMemo(() => {
-    if (!scene || !relief) return null
+    if (!scene || !relief || !needsTracts) return null
     const { startIndices, attributes } = scene.buildings.mesh
     const pos = attributes.getPolygon.value
     return assignBuildings((i) => [pos[startIndices[i] * 3], pos[startIndices[i] * 3 + 1]], scene.buildings.mesh.length, relief.tracts)
-  }, [scene, relief])
+  }, [scene, relief, needsTracts])
   const needsResult = relief && buildingTracts && deferredResult
     && deferredResult.buildings.length === buildingTracts.length ? deferredResult : null
   const tractCounts = useMemo(() => relief && buildingTracts ? tractBuildingCounts(buildingTracts, relief.tracts.length) : null, [relief, buildingTracts])
@@ -401,10 +423,10 @@ export default function App() {
   const mapSeverity = useDeferredValue(severity)
   // Footprint centroids, for when a tap in "Check my home" misses every building.
   const centroids = useMemo(() => {
-    if (!scene) return null
+    if (!scene || !homeMode) return null
     const { startIndices, attributes, length } = scene.buildings.mesh
     return buildingCentroids(attributes.getPolygon.value, startIndices, length)
-  }, [scene])
+  }, [scene, homeMode])
   // On desktop the card sits beside the map, so closing it any way (Escape, ✕) ends home mode.
   // On phones the card covers the map; closing it keeps the mode so the next tap checks another building.
   useEffect(() => {
@@ -434,6 +456,7 @@ export default function App() {
     }
     setDraft(null)
     setRoutePick(null)
+    setDryView(false)
     setHomeMode(true)
     setHomeMessage('')
     returnFocus.current = document.getElementById('show-home')
@@ -457,6 +480,7 @@ export default function App() {
     }
     stop()
     setRoutePick(null)
+    setDryView(false)
     setPickMessage('')
     setFrame(null)
     if (routePick === 'end') setTripEnd(lonlat)
@@ -481,6 +505,7 @@ export default function App() {
 
   const onControls = (c: Scenario) => {
     stop()
+    setDryView(false)
     useInitialWeather.current = false
     setPreset(null)
     setControls(c)
@@ -489,6 +514,7 @@ export default function App() {
     const next = forecastScenario(forecast)
     // The fetch is async: merge into the latest sliders so surge, clog and any moves made meanwhile survive.
     stop()
+    setDryView(false)
     useInitialWeather.current = false
     setPreset(null)
     setControls((current) => ({ ...current, ...next }))
@@ -516,6 +542,7 @@ export default function App() {
     || (controls.rain === forecast.applied.rain && controls.duration === forecast.applied.duration)
   const onPreset = (key: string) => {
     stop()
+    setDryView(false)
     useInitialWeather.current = key === 'current' && !weather
     if (key === 'current') {
       setPreset(key)
@@ -528,6 +555,7 @@ export default function App() {
   }
 
   const showGuide = (open: boolean) => {
+    setDryView(false)
     setGuide(open)
     storeGuide(open)
     if (open) setPanel(null)
@@ -552,9 +580,16 @@ export default function App() {
 
   const modal = compact && panel !== null
   const docked = !compact && panel
-    ? panel === 'storm' ? 'dock-storm' : panel === 'impact' && sideStorm ? 'dock-both' : 'dock-right'
+    ? panel === 'storm' ? 'dock-storm' : 'dock-right'
     : ''
   const impact = result?.stats
+  const showRoute = Boolean(dest.id || dest.lonlat) && (!tripEnd || Boolean(result?.trip))
+  const route = showRoute ? (tripEnd ? result?.trip : result?.route) : undefined
+  const compare = route && !modal && !playing && !draft && !routePick && !homeMode &&
+    !redirected && !guide && (!panel || panel === 'storm' || panel === 'impact')
+  const dry = Boolean(compare && dryView)
+  const updating = frame && (frame.request.rain !== controls.rain || frame.request.duration !== controls.duration ||
+    frame.request.surge !== controls.surge || frame.request.clog !== controls.clog)
   return (
     <div className={`sim-shell ${panel ? 'has-panel' : ''} ${docked} ${EMBEDDED ? 'is-embedded' : ''}`}>
       <a className="sim-skip" href="#sim-map">{t.skipToMap}</a>
@@ -576,14 +611,14 @@ export default function App() {
       <main className="sim-stage">
         <div id="sim-map" className="sim-map" tabIndex={-1} aria-label={t.mapLabel} inert={modal}>
           {scene ? <>
-            <scene.MapView key={meta.region.id} meta={meta} roads={scene.roads} buildings={scene.buildings} result={deferredResult} buildingMode={buildingMode} showWater={showWater} storm={event ? 0 : mapSeverity} onPick={onPick} eventTrack={draft ?? event?.track} pickingTrack={draft !== null} showRoute={Boolean(dest.id || dest.lonlat) && (!tripEnd || Boolean(result?.trip))}
+            <scene.MapView key={meta.region.id} meta={meta} roads={scene.roads} buildings={scene.buildings} result={dry ? null : deferredResult} dry={dry} buildingMode={dry ? 'flood' : buildingMode} showWater={showWater} storm={event || dry ? 0 : mapSeverity} onPick={onPick} eventTrack={draft ?? event?.track} pickingTrack={draft !== null} showRoute={showRoute}
               routeResult={result} tripStart={tripStart} tripEnd={tripEnd} pickingRoute={routePick !== null}
               pickingHome={homeMode && draft === null && routePick === null} onPickHome={onPickHome} homeBuilding={homeMode || panel === 'home' ? homeBuilding : null} flyTo={homeFly} centerRef={mapCenter}
               relief={panel === 'relief' && reliefPlaces ? { places: reliefPlaces, highlighted: reliefHighlight, locate: reliefLocate } : null} />
-            {!event && <RainOverlay rain={controls.rain} wind={wind} severity={severity} />}
+            {!event && !dry && <RainOverlay rain={controls.rain} wind={wind} severity={severity} />}
           </> : <p className="sim-map-loading" role="status"><LoaderCircle size={16} aria-hidden="true" className="sim-spinner" />{t.mapLoading}</p>}
         </div>
-        {(!EMBEDDED || redirected) && <div className="sim-summary" inert={modal}>
+        {(!EMBEDDED || redirected || missingTrip) && <div className="sim-summary" inert={modal}>
           {!EMBEDDED && regions.filter((r) => r.built).length > 1 ? (
             <select aria-label={t.regionSelect} value={meta.region.id} onChange={(event) => setRegion(event.target.value)}>
               {regions.filter((r) => r.built).map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
@@ -593,8 +628,10 @@ export default function App() {
           {redirected && (
             <p className="sim-zone-note">{t.zoneMissing(String(EARTH_ZONE ?? EARTH_ZONE_ID), meta.region.name)}</p>
           )}
+          {missingTrip && <p className="sim-zone-note" role="status">{t.tripMissing}</p>}
         </div>}
-        {impact && !modal && !routePick && !draft && <dl className="sim-impact-strip" aria-label={t.stripLabel}>
+        {compare && route && <TripComparison route={route} dry={dry} onSelect={setDryView} updating={Boolean(updating && !error)} />}
+        {impact && !dry && !modal && !routePick && !draft && <dl className="sim-impact-strip" aria-label={t.stripLabel}>
           <div><dt>{t.stripRoads}</dt><dd>{impact.roads.flooded_km.toLocaleString()} <span>km</span></dd></div>
           <div><dt>{t.stripBuildings}</dt><dd>{impact.buildings.flooded.toLocaleString()}</dd></div>
           <div><dt>{impact.access.newly_cut_off === undefined ? t.stripCutFacility : t.stripNewlyCut}</dt><dd>{(impact.access.newly_cut_off ?? impact.access.cut_off).toLocaleString()}</dd></div>
@@ -613,12 +650,6 @@ export default function App() {
         {modal && <button type="button" className="sim-backdrop" tabIndex={-1} aria-label={t.closePanel} onClick={closePanel} />}
         {homeMode && (panel !== 'home' || homeMessage) && draft === null && !routePick && <div className="route-pick-hint" role="status">{homeMessage || t.homeHint} <button type="button" onClick={toggleHome}>{t.homeCancel}</button></div>}
         {routePick && <div className="route-pick-hint" role="status">{pickMessage || (routePick === 'start' ? t.pickStart : t.pickEnd)} <button type="button" onClick={() => { setRoutePick(null); setPanel('impact') }}>{t.cancel}</button></div>}
-        {!compact && panel === 'impact' && sideStorm && <div className="sim-storm-side" aria-label={t.navStormLabel}>
-          <ControlPanel weatherLabel={(weather ? weatherLabel(weather, lang) : t.weatherUnavailable)} meta={meta} controls={controls} preset={preset} onControls={onControls} onPreset={onPreset} playing={playing} onPlay={play} onStop={stopAndRestore} onCollapse={() => setSideStorm(false)} embedded={EMBEDDED}
-            eventControls={<EventControls meta={meta} event={event} settings={eventSettings} onTrack={applyTrack} forecast={forecast} forecastCurrent={forecastCurrent} onForecast={loadForecast}
-              onSettings={settings => { setEventSettings(settings); if (event) { stop(); setFrame(null); setEvent({ ...event, ...settings }) } }}
-              onDraw={() => { if (playingRef.current) stopAndRestore(); setPanel(null); setDrawMessage(''); setDraft([]); requestAnimationFrame(() => document.getElementById('sim-map')?.focus()) }} />} />
-        </div>}
         {panel && <div ref={panelRef} id="sim-panel" className="sim-panel-host" role={compact ? 'dialog' : 'region'} aria-modal={compact || undefined} aria-labelledby={`${panel}-panel-title`}>
           {panel === 'storm' && <ControlPanel weatherLabel={(weather ? weatherLabel(weather, lang) : t.weatherUnavailable)} meta={meta} controls={controls} preset={preset} onControls={onControls} onPreset={onPreset} playing={playing} onPlay={play} onStop={stopAndRestore} onCollapse={closePanel} embedded={EMBEDDED}
             eventControls={<EventControls meta={meta} event={event} settings={eventSettings} onTrack={applyTrack} forecast={forecast} forecastCurrent={forecastCurrent} onForecast={loadForecast}

@@ -12,6 +12,34 @@
   inset: 0;
   border-left: 0;
 }
+.sim-connected .sim-bar {
+  background: #0a151c;
+  padding-block: 7px;
+  font-family: "Source Sans 3 Variable", sans-serif;
+}
+.sim-connected .sim-back {
+  border-radius: 4px;
+  font: 500 15px "Source Sans 3 Variable", sans-serif;
+  color: #d3e4eb;
+}
+.sim-wordmark {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #f1f0e7;
+  font-size: 23px;
+  font-weight: 650;
+  letter-spacing: -.02em;
+}
+/* The connected area selector displays the name. Keep its heading for dialog focus. */
+.sim-connected .sim-title h2 {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
 .sim-waiting {
   top: 0;
   right: 0;
@@ -112,11 +140,13 @@
   gap: 8px;
   margin-top: 9px;
 }
-.sim-status-actions button {
+.sim-status-actions :is(button, a) {
   border: 1px solid #829080;
   padding: 8px 11px;
   min-height: 40px;
   color: #d4e4f2;
+  display: inline-flex;
+  align-items: center;
 }
 .sim-card {
   overflow-y: auto;
@@ -350,14 +380,6 @@
     padding: 6px 8px;
     gap: 8px;
   }
-  .sim-connected .sim-title h2 {
-    font-size: clamp(15px, 4vw, 20px);
-    line-height: 1.08;
-  }
-  .sim-connected .sim-eyebrow {
-    font-size: 9px;
-    letter-spacing: 0.03em;
-  }
   .sim-connected .sim-toolbar-actions {
     flex-wrap: nowrap;
     gap: 0;
@@ -370,15 +392,9 @@
   .sim-connected .sim-bar {
     grid-template-columns: auto minmax(0, 1fr);
   }
-  /* The area selector already shows the name. Keep the dialog heading accessible. */
-  .sim-connected .sim-title {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
+  .sim-connected .sim-title { position: absolute; }
+  .sim-wordmark { display: none; }
+  .sim-connected .sim-back { padding: 6px 8px; font-size: 14px; }
   .sim-connected .sim-toolbar-actions {
     display: grid;
     grid-template-columns: minmax(0, 1fr) 44px;

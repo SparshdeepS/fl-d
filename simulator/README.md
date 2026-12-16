@@ -1,6 +1,6 @@
 # Houston flood simulator
 
-AquaGrid opens from flŭd’s Houston area chooser. All five areas and the standalone map use the same 3D simulator, with regional datasets, storm presets, overlays, impact estimates, and dry-versus-flooded trips between two chosen points.
+AquaGrid opens from flŭd’s saved hospital trip or Houston area chooser. All five areas and the standalone map use the same 3D simulator, with regional datasets, storm presets, overlays, impact estimates, and dry-versus-flooded trips between two chosen points.
 
 ## Prepare a region
 
@@ -27,13 +27,13 @@ From `simulator/backend`, prepare all five zones sequentially with the simulator
 ../.venv/Scripts/python.exe -m aquagrid.prepare_zones
 ```
 
-After completing the [flŭd setup](../README.md), run `pnpm dev` from the repository root. Select **Start a simulation** on the landing page or open the [Houston area chooser](http://127.0.0.1:5173/#/simulate) directly. The [standalone map](http://127.0.0.1:5174) also accepts `?region=<id>`. The [AquaGrid region catalog](http://127.0.0.1:8001/api/regions) reports which regions are built.
+After completing the [flŭd setup](../README.md), run `pnpm dev` from the repository root. Select **Compare the routes** and **Customize storm** for the Medical Center example or open the [Houston area chooser](http://127.0.0.1:5173/#/simulate) directly. The [standalone map](http://127.0.0.1:5174) also accepts `?region=<id>`. The [AquaGrid region catalog](http://127.0.0.1:8001/api/regions) reports which regions are built.
 
 For standalone development, start Uvicorn with `python -m uvicorn aquagrid.api:app --port 8000` from `simulator/backend` using the simulator environment, and `npm run dev -- --port 5174` from `simulator/frontend`. Set the frontend process variable `AQUAGRID_API` when its API runs at a different address. To embed a separately served simulator, set `VITE_SIMULATOR_URL` to its public URL before starting or building the atlas. A static deployment of the simulator must forward its `/api/` requests to the AquaGrid backend.
 
-## Relief money
+## Relief priorities
 
-Open any Houston area and choose a storm, then select **Relief money** in the header. The panel lists the five places where a donation would reach the most people in need for that storm. Each has an amount, the number of people in modeled flooded homes and up to two plain reasons, such as low incomes or no car. Choose $250K, $1M, $5M or type another amount (`750k`, `2.5m`). **Most in need** gives extra weight to more socially vulnerable places; **Most people** counts every resident equally. The places appear on the map in gold with their rank. Clicking one brings it into view.
+Open any Houston area and choose a storm, then select **Relief priorities** in the header. The panel lists the five places where a donation would reach the most people in need for that storm. Each has an amount, the number of people in modeled flooded homes and up to two plain reasons, such as low incomes or no car. Choose $250K, $1M, $5M or type another amount (`750k`, `2.5m`). **Most in need** gives extra weight to more socially vulnerable places; **Most people** counts every resident equally. The places appear on the map in gold with their rank. Clicking one brings it into view.
 
 The overlay follows whatever storm is on screen, including storm paths. Census tracts and CDC/ATSDR Social Vulnerability Index measures come from `public/relief/<region>.json`. The browser matches each building to its tract and spreads a tract's residents evenly over its buildings. The share of flooded buildings (over 15 cm) then estimates residents in flooded homes. Need adds residents in deep water (over 50 cm), without a car, or 65+ or disabled and cut off from the selected hospital. The budget is split in proportion to vulnerability-weighted need, in $100 steps. This is an exploratory rule from a modeled scenario, not a needs assessment. Rebuild the tract files with `ml/relief/build_relief.py`; inputs are listed in [the provenance note](../data/provenance/relief_sources.md).
 
@@ -42,6 +42,8 @@ The overlay follows whatever storm is on screen, including storm paths. Census t
 ### Compare a trip in dry weather and under a storm
 
 Open **Impact & routing**, then choose a starting place and a destination. Both ends can be set with a map pin. The menus also let you choose a named place without using the map. For a custom trip, the facility selector still controls the separate hospital-access and infrastructure calculations.
+
+Use **Dry** and **Storm** on the map to switch between the returned routes without running a new simulation. On a phone, choose **View map** first. The camera fits both paths when you choose endpoints. It stays in place when you switch conditions. Dragging the storm sliders updates the values immediately and runs the model when you release. Keyboard adjustments run immediately.
 
 The simulator compares the fastest paths through the same road network under dry and modeled flood conditions. It shows how far each selected pin was snapped to a road node. Travel time covers the modeled road path and excludes the distance from a pin to its snapped node, live traffic and field conditions.
 

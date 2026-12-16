@@ -1,4 +1,5 @@
 import './how-it-works.css';
+import EvidenceDiagram from './EvidenceDiagram';
 
 type ChartRow = { label: string; value: number; unit?: string };
 
@@ -37,6 +38,7 @@ export default function HowItWorks({ onClose }: { onClose: () => void }) {
       <div><p>Our mission is personal: Houston flooding affects the routes and places our communities depend on, including the ability to get to school. We want to make the problem easier to understand and discuss.</p><p><strong>Sparshdeep Singh</strong> is a freshman at Texas A&amp;M University. <strong>Aaron Qin</strong> is a junior at Westside High School.</p></div>
       <figure className="how-flow"><figcaption>FIGURE 01 / A connected city</figcaption><div><span>Rain &amp; surge</span><b>↓</b><span>Roads &amp; buildings</span><b>↓</b><span>Access &amp; community</span></div><small>An illustrative chain of effects, not a forecast.</small></figure>
     </div></section>
+    <EvidenceDiagram />
     <section className="how-section" id="methods-pipeline" tabIndex={-1}><h2>What powers the map?</h2><div className="how-columns">
       <div><h3>01 / The landscape</h3><p>USGS 3DEP elevation is processed into terrain and drainage features. Road and building geometry comes from Overture Maps. The globe uses CesiumJS; Cesium ion or Google photorealistic tiles are optional display layers, not sources for the flood model.</p></div>
       <div><h3>02 / The model</h3><p>A process-based simulator generates depths for synthetic storms. An XGBoost surrogate learns to reproduce those depths for a region’s roads, buildings and ground cells. The previous training protocol used about 838 training storms and 162 validation storms per region.</p><p>Performance measures agreement with the simulator, not independently validated accuracy against real floods.</p></div>

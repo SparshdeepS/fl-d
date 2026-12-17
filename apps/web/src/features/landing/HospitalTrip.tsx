@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Icon } from '../../app/Icon';
 import type { TripView } from '../../app/route';
 import example from './hospital.json';
@@ -30,36 +30,81 @@ function MapLayer({ name, active }: { name: TripView | 'streets'; active: boolea
   </picture>;
 }
 
-export function TripMap({ view = 'flooded', preview = false }: { view?: TripView; preview?: boolean }) {
-  const detour = view !== 'dry';
+function RouteArtwork({ view, preview = false }: { view: TripView; preview?: boolean }) {
   const path = line(example[view].points);
-  return <figure className="trip-map" data-view={view} aria-label={`${labels[view]}. Modeled ambulance route from ${example.origin} to ${example.destination}`}>
-    <div className="trip-plot">
-      <div className="trip-terrain">
-        {modes.map(mode => (!preview || mode === view) &&
-          <MapLayer key={mode} name={mode} active={mode === view} />)}
-        <MapLayer name="streets" active />
+  const showClosures = view !== 'dry' && !preview;
+  return <>
+    <div className="trip-terrain">
+      {modes.map(mode => (!preview || mode === view) &&
+        <MapLayer key={mode} name={mode} active={mode === view} />)}
+      <MapLayer name="streets" active />
+    </div>
+    <svg aria-hidden="true" viewBox="0 0 1000 1000">
+      {showClosures && <polyline className="trip-usual" points={line(dry.points)} />}
+      <polyline className="trip-casing" points={path} />
+      <polyline className="trip-line" points={path} />
+      <polyline className="trip-trace" points={path} pathLength={1} key={view} />
+      {showClosures && example[view].blocked.map((points, index) =>
+        <polyline key={index} className="trip-closed" points={line(points)} />)}
+    </svg>
+  </>;
+}
+
+function Endpoints() {
+  return <>
+    <span className="trip-point trip-origin" style={position(start)}>
+      <span>{example.origin}</span>
+    </span>
+    <span className="trip-point trip-destination" style={position(end)}>
+      <span>{example.destination}</span>
+    </span>
+  </>;
+}
+
+const routeLabel = `Modeled ambulance route from ${example.origin} to ${example.destination}`;
+const conditions = { dry: 'Dry roads', flooded: 'Flood detour' } as const;
+type Condition = keyof typeof conditions;
+
+export function RoutePreview({ inspected }: { inspected: boolean }) {
+  const [view, setView] = useState<Condition>('flooded');
+  const alternate = view === 'dry' ? 'flooded' : 'dry';
+  return <figure className="trip-map route-preview" data-view={view} aria-label={routeLabel}>
+    <div className="preview-surface">
+      <div className="trip-plot">
+        <RouteArtwork view={view} preview />
+        <div className="route-lens" aria-hidden="true">
+          <div className="lens-window">
+            <div className="lens-layer">
+              {inspected && <RouteArtwork view={alternate} preview />}
+            </div>
+          </div>
+          <div className="lens-rim"><span>{conditions[alternate]}</span></div>
+        </div>
+        <Endpoints />
       </div>
-      <svg aria-hidden="true" viewBox="0 0 1000 1000">
-        {detour && !preview && <polyline className="trip-usual" points={line(dry.points)} />}
-        <polyline className="trip-casing" points={path} />
-        <polyline className="trip-line" points={path} />
-        <polyline className="trip-trace" points={path} pathLength={1} key={view} />
-        {detour && !preview && example[view].blocked.map((points, index) =>
-          <polyline key={index} className="trip-closed" points={line(points)} />)}
-      </svg>
-      <span className="trip-point trip-origin" style={position(start)}>
-        <span>{example.origin}</span>
-      </span>
-      <span className="trip-point trip-destination" style={position(end)}>
-        <span>{example.destination}</span>
-      </span>
     </div>
     <figcaption>
-      {preview ? <span className="trip-key-current">Flood detour · {time(flooded.seconds)}</span> : <>
-        <span className="trip-key-current">{detour ? 'Detour' : 'Dry route'} · {distance(example[view].meters)}</span>
-        {detour && <><span className="trip-key-dry">Dry route</span><span className="trip-key-closed">Closed</span></>}
-      </>}
+      <div className="preview-modes" role="group" aria-label="Map conditions">
+        {(['dry', 'flooded'] as const).map(condition =>
+          <button key={condition} type="button" aria-pressed={view === condition}
+            data-mode={condition} onClick={() => setView(condition)}>
+            {conditions[condition]} <strong>{time(example[condition].seconds)}</strong>
+          </button>)}
+      </div>
+    </figcaption>
+  </figure>;
+}
+
+function TripMap({ view }: { view: TripView }) {
+  const detour = view !== 'dry';
+  return <figure className="trip-map" data-view={view} aria-label={`${labels[view]}. ${routeLabel}`}>
+    <div className="trip-plot">
+      <RouteArtwork view={view} />
+      <Endpoints />
+    </div>
+    <figcaption>
+      <span className="trip-key-current">{detour ? 'Detour' : 'Dry route'} · {distance(example[view].meters)}</span>
+      {detour && <><span className="trip-key-dry">Dry route</span><span className="trip-key-closed">Closed</span></>}
     </figcaption>
   </figure>;
 }

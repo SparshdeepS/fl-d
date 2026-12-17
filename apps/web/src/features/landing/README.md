@@ -16,6 +16,13 @@ The last three links use the [integrated simulator](../simulator/README.md). Whe
 
 ## Present the example
 
+On the homepage, move a mouse across the flood map to see the same streets
+on dry roads. Select **Dry roads** to reverse the comparison. The two time
+buttons switch the whole map with a click, tap, Enter or Space. Reduced
+motion disables the lens and ripples while keeping both buttons available.
+Both routes and times come from the saved example. The first comparison
+loads the alternate map locally without calling the simulation API.
+
 1. Choose **Compare the routes**. In the saved example the ambulance takes 1 min 51 s on dry roads.
 2. Choose **Flooded**. After four hours of rain at 75 mm/h with 45% drain capacity lost, the model closes four segments of the dry route. The detour takes 6 min 45 s.
 3. Choose **Clear drains**. The model changes only drain blockage. The new trip takes 3 min 43 s and three segments stay closed.

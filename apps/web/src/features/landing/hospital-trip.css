@@ -100,11 +100,12 @@
   left: 50%;
   top: 50%;
   transform: translate(-50%, -50%);
-  width: min(125cqw, 148cqh);
+  --plot-size: min(125cqw, 148cqh);
+  width: var(--plot-size);
   aspect-ratio: 1;
   font-size: clamp(13px, 1.85cqw, 17px);
 }
-.trip-terrain, .trip-plot img, .trip-plot > svg {
+.trip-terrain, .trip-plot img, .trip-plot > svg, .lens-layer > svg {
   position: absolute;
   width: 100%;
   height: 100%;
@@ -332,9 +333,9 @@
   .landing .landing-actions { gap: 8px 18px; }
   .landing .landing-actions .landing-primary { padding: 13px 15px; font-size: 16px; gap: 10px; }
   .landing .landing-actions .landing-text-link { font-size: 14px; gap: 5px; }
-  .landing-intro .trip-map { min-height: clamp(340px, 43svh, 540px); }
+  .landing-intro .trip-map { min-height: clamp(398px, 43svh, 540px); }
   .trip-map figcaption { bottom: 5px; font-size: 13px; }
-  .trip-plot { width: min(122cqw, 134cqh); }
+  .trip-plot { --plot-size: min(122cqw, 134cqh); }
   .hospital-trip { display: flex; flex-direction: column; padding: 61px 0 0; min-height: auto; }
   .hospital-trip .trip-map { height: clamp(240px, 32svh, 510px); }
   .hospital-trip figcaption { top: 8px; bottom: auto; }
@@ -359,9 +360,10 @@
   .trip-origin span { left: -38px; top: calc(100% + 32px); }
 }
 @media (max-width: 440px) {
+  .landing-intro .trip-map { min-height: clamp(340px, 43svh, 540px); }
   .landing .landing-header { gap: 6px; padding-inline: 12px; }
   .landing .landing-open, .landing .landing-how { font-size: 13px; padding-inline: 6px; }
-  .trip-plot { width: min(124cqw, 123cqh); }
+  .trip-plot { --plot-size: min(124cqw, 123cqh); }
   .trip-map figcaption { gap: 12px; padding-inline: 10px; }
   .trip-map figcaption span::before { width: 15px; }
   .trip-point span { padding: 4px 7px; }

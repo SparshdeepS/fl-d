@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import Landing from './Landing';
-import { HospitalTrip } from './HospitalTrip';
+import { HospitalTrip, RoutePreview } from './HospitalTrip';
 import example from './hospital.json';
 
 afterEach(() => vi.unstubAllEnvs());
@@ -16,6 +16,24 @@ describe('hospital comparison', () => {
     expect(html).toContain('hospital-streets.webp');
     expect(html).not.toMatch(/hospital-(dry|clear-drains)/);
     expect(html).not.toMatch(/<iframe|<canvas|earth-reveal|houston-usgs/);
+  });
+
+  it('offers both travel times before any mouse movement and loads the lens on demand', () => {
+    const initial = renderToStaticMarkup(<RoutePreview inspected={false} />);
+    expect(initial).toContain('aria-label="Map conditions"');
+    expect(initial).toContain('aria-pressed="false" data-mode="dry"');
+    expect(initial).toContain('aria-pressed="true" data-mode="flooded"');
+    expect(initial).toContain('1 min 51 s');
+    expect(initial).toContain('6 min 45 s');
+    expect(initial).not.toContain('hospital-dry.webp');
+
+    const inspected = renderToStaticMarkup(<RoutePreview inspected />);
+    expect(inspected).toContain('hospital-dry.webp');
+    expect(inspected).not.toContain('hospital-clear-drains.webp');
+    for (const view of [example.dry, example.flooded]) {
+      expect(inspected).toContain(view.points.map(point => point.join(',')).join(' '));
+    }
+    expect(inspected.match(/class="trip-point trip-origin"/g)).toHaveLength(1);
   });
 
   it('offers a complete offline example without an iframe or an API', () => {

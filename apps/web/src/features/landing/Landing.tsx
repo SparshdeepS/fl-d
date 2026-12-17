@@ -8,7 +8,8 @@ import '@fontsource-variable/source-sans-3';
 import '@fontsource/baskervville/400.css';
 import './landing.css';
 import HowItWorks from './HowItWorks';
-import { HospitalTrip, TripMap } from './HospitalTrip';
+import { HospitalTrip } from './HospitalTrip';
+import HomeIntro from './HomeIntro';
 
 type LandingProps = {
   chooseArea?: boolean;
@@ -156,17 +157,7 @@ export default function Landing({ chooseArea = false, onCloseChooser, trip }: La
       <div className="landing-shade" />
     </div>
     <main className="landing-story">
-      <section className="landing-chapter landing-intro">
-        <div className="landing-copy">
-          <h1>How long to the ER in a flood?</h1>
-          <p>In this Houston simulation, a two‑minute ambulance trip takes nearly seven. See what changes when the drains are clear.</p>
-          <div className="landing-actions">
-            <a href="#/hospital" className="landing-primary">Compare the routes <Icon name="arrow" size={18} /></a>
-            <button type="button" className="landing-text-link" onClick={beginJourney}>Explore Houston <Icon name="down" size={15} /></button>
-          </div>
-        </div>
-        <TripMap preview />
-      </section>
+      <HomeIntro paused={chooseArea || showHow} onExplore={beginJourney} />
       <section id="landing-earth" className="landing-chapter landing-orbit"><div className="landing-copy"><h2>One planet.<br />Our corner of it.</h2><p>Start with Earth. Follow the Gulf Coast to the bayous, neighborhoods and streets of Houston.</p><button className="landing-text-link" onClick={() => scroller.current?.scrollTo({ top: scroller.current.scrollHeight, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' })}>Continue down to Houston <Icon name="down" size={15} /></button></div></section>
       <section id="landing-houston" className="landing-chapter landing-houston"><div className="landing-copy"><h2>Down to<br />street level.</h2><p>Change a storm. Compare its modeled impact. Trace a route through the scenario.</p><a className="landing-primary" href="#/simulate">Open flŭd <Icon name="arrow" size={18} /></a><small>Exploratory scenarios, not live emergency guidance.</small></div></section>
     </main>

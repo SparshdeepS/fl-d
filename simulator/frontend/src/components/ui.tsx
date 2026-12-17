@@ -62,6 +62,7 @@ export function Slider({
       <input
         type="range"
         aria-label={label}
+        aria-valuetext={display}
         className="god-slider"
         min={min}
         max={max}

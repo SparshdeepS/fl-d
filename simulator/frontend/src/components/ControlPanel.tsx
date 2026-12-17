@@ -1,39 +1,22 @@
 import {
+  Check,
   CloudSun,
-  CloudLightning,
   CloudRain,
-  CloudRainWind,
   Droplets,
   Hourglass,
   PanelLeftClose,
   Play,
   RotateCcw,
   Square,
-  Sun,
-  Tornado,
   Waves,
-  Wind,
-  type LucideIcon,
 } from 'lucide-react'
 import type { Meta, RouteComparison, Scenario } from '../lib/api'
 import { useRef, useState, type ReactNode } from 'react'
 import { DURATION_RANGE, DURATION_STEP, formatRate, RAIN_RANGE } from '../lib/forecast'
 import { useLang } from '../lib/i18n'
 import { tripTime } from '../lib/routeSelection'
-import { Panel, SectionTitle, Slider } from './ui'
-
-const PRESET_ICON: Record<string, LucideIcon> = {
-  clear: Sun,
-  current: CloudSun,
-  kingtide: Waves,
-  thunderstorm: CloudLightning,
-  '100yr': CloudRainWind,
-  cat2: Wind,
-  cat4: Tornado,
-  memorial: CloudLightning,
-  taxday: CloudRainWind,
-  harvey: Tornado,
-}
+import { Panel, Slider } from './ui'
+import './stormControls.css'
 
 type Props = {
   eventControls: ReactNode
@@ -75,19 +58,21 @@ export default function ControlPanel({ meta, weatherLabel, controls: committed, 
   const total = controls.rain * controls.duration
   const nextClog = committed.clog > 0 ? 0 : restoreClog
   const scenarios = Object.entries(meta.presets).filter(([key]) => key !== 'shower')
+    .sort(([, a], [, b]) => a.rain - b.rain)
+  const peak = Math.max(1, ...scenarios.map(([, p]) => p.rain))
   return (
     <Panel className="storm-console">
-      <header className="flex items-center gap-2.5 border-b border-white/[0.06] px-3.5 py-2.5">
+      <header className="storm-heading">
         {!embedded && (
           <div className="sim-panel-symbol">
             <Droplets className="h-4 w-4 text-white" strokeWidth={2.4} />
           </div>
         )}
         <div className="min-w-0 flex-1">
-          <h2 id="storm-panel-title" className="text-[15px] font-semibold text-white">{t.cpTitle}</h2>
+          <h2 id="storm-panel-title">{t.cpTitle}</h2>
           {compactRoute ? <p className="storm-trip-time" role="status" aria-atomic="true">
             {updating ? t.impCalculating : <>{t.cpTripTime} <strong>{compactRoute.current ? tripTime(compactRoute.current.time_s) : t.noPath}</strong></>}
-          </p> : <p className="text-[12px] text-slate-400">{t.cpSubtitle}</p>}
+          </p> : <p>{t.cpSubtitle}</p>}
         </div>
         <button
           type="button"
@@ -101,11 +86,34 @@ export default function ControlPanel({ meta, weatherLabel, controls: committed, 
         </button>
       </header>
 
-      <div className="space-y-4 overflow-y-auto px-3.5 py-3">
-        <section>
-          <SectionTitle right={<span className="font-mono text-[10.5px] text-slate-500">{preset && !draft ? t.cpPreset : t.cpCustom}</span>}>
-            {t.cpParams}
-          </SectionTitle>
+      <div className="storm-body">
+        <section aria-labelledby="rain-presets">
+          <div className="storm-section-title">
+            <h3 id="rain-presets">{t.cpPresets}</h3>
+            <span>mm/h</span>
+          </div>
+          <div className="storm-table">
+            {scenarios.map(([key, p]) => {
+              const tr = t.presets[key]
+              const label = tr?.label ?? p.label
+              const selected = preset === key && !draft
+              return <button type="button" key={key} title={tr?.blurb ?? p.blurb} aria-label={label}
+                aria-description={`${p.rain} mm/h · ${p.duration} h`}
+                aria-pressed={selected} onClick={() => onPreset(key)}>
+                {selected && <Check size={13} strokeWidth={3} aria-hidden="true" />}
+                <strong>{p.rain}</strong>
+                <span className="storm-bar" aria-hidden="true"><i style={{ height: `${100 * p.rain / peak}%` }} /></span>
+                <span>{t.cpNames[key]?.short ?? label}</span>
+              </button>
+            })}
+          </div>
+          <p className="storm-preset-note">{t.cpPresetNote}</p>
+        </section>
+        <section aria-labelledby="storm-parameters">
+          <div className="storm-section-title">
+            <h3 id="storm-parameters">{t.cpParams}</h3>
+            <span>{t.cpTotal((total / 25.4).toFixed(1))}</span>
+          </div>
           <div className="storm-sliders" onPointerDownCapture={event => {
             if (event.isPrimary && event.button === 0 && event.target instanceof HTMLInputElement) {
               dragging.current = event.target
@@ -131,8 +139,7 @@ export default function ControlPanel({ meta, weatherLabel, controls: committed, 
               min={DURATION_RANGE.min}
               max={DURATION_RANGE.max}
               step={DURATION_STEP}
-              display={`${controls.duration.toFixed(controls.duration < 10 ? 2 : 1).replace(/\.?0+$/, '')} h`}
-              sub={t.cpTotal((total / 25.4).toFixed(1))}
+              display={`${controls.duration} h`}
               accent="#83b6dd"
               onChange={set('duration')}
             />
@@ -157,7 +164,7 @@ export default function ControlPanel({ meta, weatherLabel, controls: committed, 
               step={1}
               display={`${Math.round(controls.clog * 100)}%`}
               sub={t.cpClogSub}
-              accent="#9dbbd5"
+              accent="#9ce4d4"
               onChange={(v) => set('clog')(v / 100)}
             />
           </div>
@@ -169,62 +176,21 @@ export default function ControlPanel({ meta, weatherLabel, controls: committed, 
           </button>}
         </section>
 
-        <section>
-          <div className="storm-table">
-            <div className="storm-columns"><span>{t.cpPresets}</span><span>{t.cpRainfallCol}</span></div>
-            {scenarios.map(([key, p]) => {
-              const Icon = PRESET_ICON[key] ?? CloudRain
-              const tr = t.presets[key]
-              return <button type="button" key={key} title={tr?.blurb ?? p.blurb} aria-label={tr?.label ?? p.label}
-                aria-pressed={preset === key} onClick={() => onPreset(key)}>
-                <Icon size={16} aria-hidden="true" /><span>{tr?.label ?? p.label}</span>
-                <small>{p.rain} mm/h</small>
-              </button>
-            })}
-          </div>
-          <p className="storm-preset-note">
-            {t.cpPresetNote}
-          </p>
-        </section>
-
         {eventControls}
         <button type="button" className="storm-weather" onClick={() => onPreset('current')}
           aria-label={t.cpCurrent} aria-pressed={preset === 'current'}>
-          <CloudSun size={32} strokeWidth={1.35} aria-hidden="true" />
+          <CloudSun size={22} strokeWidth={1.35} aria-hidden="true" />
           <span>{t.cpCurrent}<strong>{weatherLabel}</strong></span>
           <i aria-hidden="true" />
         </button>
 
-        <section>
-          {playing ? (
-            <button
-              type="button"
-              onClick={onStop}
-              className="relative w-full overflow-hidden rounded-xl border border-sky-400/40 bg-sky-500/10 px-3 py-2.5 text-[13px] font-semibold text-sky-100"
-            >
-              <span
-                className="absolute inset-y-0 left-0 bg-sky-400/20 transition-[width] duration-200"
-                style={{ width: `${(playing.k / playing.n) * 100}%` }}
-              />
-              <span className="relative flex items-center justify-center gap-2">
-                <Square className="h-3.5 w-3.5 fill-current" />
-                {t.cpStop(playing.t.toFixed(1))}
-              </span>
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={onPlay}
-              disabled={controls.rain === 0 && controls.surge === 0}
-              className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 px-3 py-2.5 text-[13px] font-semibold text-white shadow-[0_8px_24px_-8px_rgba(37,99,235,0.8)] transition hover:brightness-110 disabled:opacity-40"
-            >
-              <Play className="h-4 w-4 fill-current" />
-              {t.cpAnimate}
-            </button>
-          )}
-          <p className="mt-2 text-[10.5px] leading-relaxed text-slate-500">
-            {t.cpAnimateNote(meta.counts.edges.toLocaleString(), meta.counts.buildings.toLocaleString())}
-          </p>
+        <section className="storm-playback">
+          <button type="button" onClick={playing ? onStop : onPlay}
+            disabled={!playing && controls.rain === 0 && controls.surge === 0}>
+            {playing ? <><Square size={15} />{t.cpStop(playing.t.toFixed(1))}</>
+              : <><Play size={15} />{t.cpAnimate}</>}
+          </button>
+          <p>{t.cpAnimateNote(meta.counts.edges.toLocaleString(), meta.counts.buildings.toLocaleString())}</p>
         </section>
       </div>
     </Panel>

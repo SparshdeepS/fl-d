@@ -43,6 +43,21 @@ button,select,input { font:inherit; } button { cursor:pointer; } button:disabled
 .sim-layer-content { display:grid; gap:24px; padding:16px; } .sim-layer-options { display:flex; border:1px solid var(--sim-rule); }
 .sim-layer-options button { flex:1; display:flex; justify-content:center; align-items:center; gap:6px; padding:8px; border:0; background:transparent; color:var(--sim-dim); font-size:13px; } .sim-layer-options button+button { border-left:1px solid var(--sim-rule); } .sim-layer-options button[aria-pressed=true] { color:var(--sim-amber); background:#243647; }
 .sim-layer-unit { color:var(--sim-dim); font-size:12px; margin:16px 0 8px; } .sim-ramp { display:flex; } .sim-ramp>div { flex:1; text-align:center; font-size:11px; font-variant-numeric:tabular-nums; color:var(--sim-dim); } .sim-ramp i { display:block; height:7px; margin-bottom:6px; }
+.sim-building-key {
+  position: absolute;
+  z-index: 2;
+  left: 14px;
+  top: 14px;
+  padding: 10px 12px;
+  width: min(288px, 100% - 28px);
+  background: #101e29f5;
+  border: 1px solid #54697a;
+  border-radius: 4px;
+  pointer-events: none;
+}
+.sim-building-key .sim-layer-unit { margin: 0 0 6px; color: #dce9ef; line-height: 1.3; font-size: 13px; }
+.sim-building-key .sim-ramp > div { color: #c5d5e2; }
+@container (height < 350px) { .sim-building-key { display: none; } }
 .sim-water-toggle { display:flex; align-items:center; gap:8px; width:100%; padding:8px 12px; border:1px solid var(--sim-rule); background:transparent; color:var(--sim-dim); } .sim-water-toggle[aria-pressed=true] { color:#a2c1c6; border-color:#597b83; }
 .sim-route-key { display:grid; grid-template-columns:24px 1fr; gap:12px 8px; margin:0; align-items:center; font-size:13px; } .sim-route-key dd { margin:0; } .sim-route-key i { display:block; width:24px; border-top:3px solid #ffd080; } .sim-route-key .route-closed { border-color:#f85252; } .sim-route-key .route-dry { border-top:2px dashed #d5e0eb; } .sim-layer-note { color:var(--sim-dim); font-size:12px; line-height:18px; margin:0; }
 .sim-transport { display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:center; gap:20px; padding:12px 16px; border-top:1px solid var(--sim-rule); background:var(--sim-bg); }
@@ -56,6 +71,9 @@ button,select,input { font:inherit; } button { cursor:pointer; } button:disabled
 .has-panel .sim-map-controls { right:344px; }
 .sim-imagery-warning { position:absolute; bottom:40px; left:12px; margin:0; max-width:260px; padding:8px; background:var(--sim-panel); border-left:2px solid #83b6dd; color:var(--sim-dim); font-size:12px; line-height:16px; }
 .sim-error { position:absolute; z-index:8; left:50%; bottom:16px; transform:translateX(-50%); max-width:calc(100% - 32px); max-height:120px; overflow:auto; padding:10px 14px; border:1px solid #ac6b51; background:#24303f; color:#e4ab91; font-size:12px; overflow-wrap:anywhere; }
+/* Keep attribution and scale above the water surface. Only imagery belongs behind deck.gl. */
+.sim-deck-surface .maplibregl-map { z-index: auto!important; }
+.sim-deck-surface .maplibregl-canvas-container { position: absolute; inset: 0; z-index: -1; }
 .maplibregl-ctrl-attrib { background:#1c2632ed!important; color:#aebfd0!important; font-size:10px!important; } .maplibregl-ctrl-attrib a { color:#d5e0eb!important; } .maplibregl-ctrl-scale { margin-bottom:8px!important; background:#1c2632d9!important; color:#d5e0eb!important; border-color:#d5e0eb!important; font:11px var(--font-sans)!important; }
 .sim-splash { position:relative; min-height:100dvh; display:grid; place-items:center; padding:24px; isolation:isolate; background:#151c25; } .sim-splash::before { position:absolute; content:''; inset:0; z-index:-1; background:linear-gradient(#151c25cc,#151c25ed),url('/map/houston-usgs.webp') center/cover; }
 .sim-splash-content { width:min(440px,100%); } .sim-splash-content>svg { margin-bottom:24px; color:var(--sim-amber); } .sim-splash-content>span { display:block; font-size:14px; color:var(--sim-dim); } .sim-splash h1 { margin:12px 0; font-size:clamp(28px,4vw,40px); line-height:1.1; font-weight:400; }
@@ -95,52 +113,6 @@ button,select,input { font:inherit; } button { cursor:pointer; } button:disabled
   .sim-view-map span { display: inline; }
   .sim-view-map svg { display: none; }
 }
-.storm-console { background:#17212a; border-radius:5px; }
-.storm-console > header { padding:14px 18px; background:#121b23; }
-.storm-console h2 { font:normal 25px/1.15 Georgia,serif; }
-.storm-console > div { padding:16px; }
-.storm-weather { display:flex; width:100%; align-items:center; gap:14px; padding:14px; text-align:left; background:#253442; color:#dceaf4; border:1px solid var(--sim-rule); }
-.storm-weather[aria-pressed=true] { background:#c5deef; border-color:#c5deef; color:#142c3d; }
-.storm-weather span { flex:1; font-size:13px; }
-.storm-weather strong { display:block; margin-top:2px; font:normal 21px/1.15 Georgia,serif; }
-.storm-weather i { width:13px; height:13px; border:1px solid currentColor; border-radius:50%; }
-.storm-weather[aria-pressed=true] i { background:currentColor; box-shadow:inset 0 0 0 3px #c5deef; }
-.storm-table { margin:16px 0 8px; }
-.storm-preset-note { margin:0 0 18px; padding:0 6px; font-size:11.5px; line-height:1.4; color:var(--sim-dim); }
-.storm-columns { display:flex; justify-content:space-between; padding:0 6px 7px; font-size:12px; color:var(--sim-dim); }
-.storm-table button { display:grid; grid-template-columns:16px 1fr auto; gap:9px; align-items:center; width:100%; padding:8px 6px; text-align:left; border-top:1px solid #34434f; font-size:14px; }
-.storm-table button svg { color:#9bbbd1; }
-.storm-table small { font:11px var(--font-mono); color:#bccee0; }
-.storm-table button:hover,.storm-weather:hover { outline:1px solid #7c9cb4; outline-offset:-1px; }
-.storm-table button[aria-pressed=true] { color:#132635; background:#c5deef; }
-.storm-table button[aria-pressed=true] :is(svg,small) { color:inherit; }
-.storm-console .god-slider { display:block; background-size:100% 3px; }
-.storm-sliders { display: grid; gap: 5px; }
-.storm-sliders label > div { flex-wrap: wrap; gap: 2px 6px; margin-bottom: 0; }
-.storm-sliders label > div > span:last-child { margin-left: auto; }
-.storm-sliders label > div > span:last-child span { font-family: inherit; font-size: 13px; }
-.storm-sliders label > div > span:last-child span + span { color: var(--sim-dim); font-size: 12px; }
-.storm-trip-time { font-size: 14px; color: var(--sim-dim); }
-.storm-trip-time strong { margin-left: 3px; color: #ffd080; font-variant-numeric: tabular-nums; }
-.storm-drains {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 100%;
-  gap: 8px;
-  border-radius: 4px;
-  border: 1px solid #558d86;
-  color: #9ce4d4;
-  font-weight: 600;
-  font-size: 14px;
-}
-.storm-drains:hover { background: #223d40; }
-.storm-drains:disabled { opacity: .66; }
-@media (max-width: 440px), (max-height: 770px) {
-  .storm-console > header, .storm-console > div { padding: 10px 12px; }
-  .storm-console h2 { font-size: 22px; }
-  .storm-sliders { gap: 1px; }
-}
 .storm-event { border-block:1px solid var(--sim-rule); font-size:13px; }
 .storm-event summary { min-height:44px; padding:11px 2px; font-weight:600; cursor:pointer; }
 .storm-event summary small { float:right; font-size:12px; color:var(--sim-dim); font-weight:400; }
@@ -172,7 +144,7 @@ button,select,input { font:inherit; } button { cursor:pointer; } button:disabled
 
 /* Dock desktop instruments beside the map so they never cover routing pins. */
 .sim-shell {
-  --dock-width: clamp(290px, 24vw, 360px);
+  --dock-width: clamp(312px, 24vw, 360px);
   --dock-left: 0px;
   --dock-right: 0px;
 }
@@ -180,35 +152,102 @@ button,select,input { font:inherit; } button { cursor:pointer; } button:disabled
 .sim-shell.dock-right { --dock-right: var(--dock-width); }
 .sim-map { inset-inline: var(--dock-left) var(--dock-right); }
 .sim-summary { left: calc(var(--dock-left) + 16px); }
+/* Keep the impact readout out of the map on desktops. On narrow screens
+   float it above the camera buttons, preserving the map size during edits. */
+.sim-transport { position: relative; }
+.sim-transport:has(.sim-impact-strip) { grid-template-columns: auto minmax(0, 1fr) auto auto; }
 .sim-impact-strip {
-  position: absolute;
-  z-index: 2;
-  margin: 0;
-  bottom: 88px;
-  left: calc(var(--dock-left) + 12px);
-  max-width: calc(100% - var(--dock-left) - var(--dock-right) - 24px);
   display: flex;
-  background: #13202aef;
-  border: 1px solid #536c7c;
-  border-left: 2px solid #8dbace;
-  pointer-events: none;
+  align-items: stretch;
+  color: #e5eff5;
+  font-variant-numeric: tabular-nums;
 }
-.sim-impact-strip div { padding: 8px 12px; }
-.sim-impact-strip div + div { border-left: 1px solid #405566; }
-.sim-impact-strip dt { font-size: 11px; line-height: 1.25; color: #c4d5df; }
-.sim-impact-strip dd { margin: 3px 0 0; font-size: 19px; line-height: 1; font-weight: 600; font-variant-numeric: tabular-nums; }
-.sim-impact-strip dd span { font-size: 12px; font-weight: 400; }
-/* On wider maps the impact strip can share a row with the zoom controls,
-   leaving room for the destination label above it. */
-@media (min-width: 960px) {
-  .sim-stage:not(:has(.sim-imagery-warning)) .sim-impact-strip { bottom: 40px; }
+.sim-impact-strip[aria-busy=true] { opacity: .65; }
+.sim-impact-strip div {
+  display: flex;
+  flex-direction: column;
+  justify-content: end;
+  padding-inline: clamp(14px, 1.6vw, 30px);
+  border-left: 1px solid var(--sim-rule);
 }
-.sim-header button[aria-expanded=true], .sim-header button[aria-pressed=true] {
-  background: #243748;
-  border-color: #526f84;
+.sim-impact-strip div:last-child { border-right: 1px solid var(--sim-rule); }
+.sim-impact-strip dt { font-size: 13px; line-height: 1.15; color: #c4d5df; }
+.sim-impact-strip dd { margin: 2px 0 0; font-size: 21px; line-height: 1.2; font-weight: 600; }
+.sim-impact-strip dd span { font-size: 14px; font-weight: 400; line-height: 1; }
+.sim-impact-strip div:last-child dd { color: #ffd490; }
+.sim-impact-strip div:last-child dd[data-zero=true] { color: inherit; }
+@media (min-width: 1001px) {
+  .sim-impact-strip div { padding-bottom: 2px; }
+}
+@media (min-width: 1001px) and (max-width: 1320px) {
+  .sim-impact-strip div { padding-inline: 12px; max-width: 160px; }
+  .sim-impact-strip dt { font-size: 12px; }
+  .sim-transport { gap: 14px; }
+  .sim-time>div { flex-direction: column; gap: 2px; }
+  .sim-time progress { margin-top: 5px; }
+}
+@media (max-width: 1000px) {
+  .sim-transport:has(.sim-impact-strip) { grid-template-columns: auto minmax(0,1fr) auto; }
+  .sim-impact-strip {
+    position: absolute;
+    bottom: calc(100% + 98px);
+    left: calc(var(--dock-left) + 12px);
+    width: min(410px, calc(100% - var(--dock-left) - var(--dock-right) - 24px));
+    display: grid;
+    grid-template-columns: 1fr 1fr 1.45fr;
+    background: #101e29f5;
+    border: 1px solid #54697a;
+    border-radius: 4px;
+    pointer-events: none;
+  }
+  .sim-impact-strip div { padding: 7px 9px; }
+  .sim-impact-strip div:first-child { border-left: 0; }
+  .sim-impact-strip div:last-child { border-right: 0; }
+  .sim-impact-strip dt { font-size: 12px; }
+  .sim-impact-strip dd { font-size: 18px; }
+  .sim-shell:has(.sim-imagery-warning) .sim-impact-strip { bottom: calc(100% + 164px); }
+}
+.sim-header button[aria-pressed=true] { color: #a7e5da; }
+.sim-header button[aria-expanded=true] {
+  background: #1b353d;
+  color: #a7e5da;
+  border-color: transparent;
+  box-shadow: inset 0 -2px #a7e5da;
 }
 .sim-panel > header { background: #141f29; }
-.sim-play { border-radius: 0; }
+.sim-play { border-radius: 4px; background: #b7d9f1; }
+.sim-transport { background: #101c26; }
+.sim-time strong { font-size: 15px; font-weight: 600; }
+.sim-time>div { align-items: baseline; justify-content: start; }
+.sim-header { background: #111e28; }
+@media (min-width: 761px) {
+  .sim-header nav { flex: 1; }
+  .sim-header .sim-embed-title { width: calc(var(--dock-width) - 32px); }
+  .sim-header #show-guide { margin-left: auto; }
+  .sim-header button { padding-inline: clamp(7px, .75vw, 15px); font-size: 14px; }
+  .sim-header .sim-nav-sound span { display: none; }
+  .sim-header .sim-nav-sound { color: var(--sim-dim); }
+  .sim-header .sim-embed-title span { margin: 0; display: block; font-size: 11px; }
+  .sim-header .sim-embed-title { font-size: 15px; line-height: 1.15; }
+  .sim-embed-title span { overflow: hidden; text-overflow: ellipsis; }
+}
+@media (min-width: 761px) and (max-width: 900px) {
+  .sim-header .sim-embed-title { display: none; }
+  .sim-header .sim-brand span { display: none; }
+}
+@media (min-width: 761px) and (max-height: 730px) {
+  .sim-shell { grid-template-rows: 48px minmax(0,1fr) 68px; }
+  .is-embedded.sim-shell { grid-template-rows: 44px minmax(0,1fr) 68px; }
+  .sim-transport { padding-block: 5px; }
+}
+@media (max-width: 760px) {
+  .sim-transport { padding: 8px 12px; }
+  .sim-time>div { gap: 2px; }
+  .sim-time progress { margin-top: 4px; }
+  .sim-transport>p { gap: 2px 5px; }
+  .sim-transport>p span::before { content: none; }
+  .sim-transport>p span { padding-left: 6px; border-left: 1px solid var(--sim-rule); }
+}
 @media (min-width: 761px) {
   .sim-shell .sim-panel-host {
     inset: 0 0 0 auto;
@@ -219,14 +258,15 @@ button,select,input { font:inherit; } button { cursor:pointer; } button:disabled
   .sim-shell .sim-map-controls { right: 12px; }
 }
 @media (min-width: 761px) and (max-width: 1050px) {
-  .sim-shell { --dock-width: min(30vw, 290px); }
-  .sim-impact-strip div { padding-inline: 7px; }
+  .sim-shell { --dock-width: 290px; }
 }
 @media (max-width: 760px) {
-  .sim-impact-strip { bottom: 104px; }
-  .sim-impact-strip div { padding: 6px 8px; }
+  .sim-transport:has(.sim-impact-strip) { grid-template-columns: auto minmax(0,1fr); }
+  .sim-impact-strip { bottom: calc(100% + 108px); }
+  .sim-impact-strip div { padding: 7px; }
   .sim-impact-strip dd { font-size: 16px; }
-  .sim-impact-strip dt { font-size: 10px; }
+  .sim-impact-strip dt { font-size: 11px; }
+  .sim-impact-strip dd span { font-size: 11px; }
   .sim-header { padding-inline: 8px; gap: 4px; }
   .sim-header nav button { flex-direction: column; gap: 2px; font-size: 9px; line-height: 1; padding: 3px 0; }
   .sim-header nav button > span { display: block; }
@@ -243,18 +283,27 @@ button,select,input { font:inherit; } button { cursor:pointer; } button:disabled
 /* Header nav: full labels on wide screens, short labels on tablets, icon + one word on phones. */
 .sim-header nav .sim-nav-short { display: none; }
 .sim-header nav button > span { white-space: nowrap; }
-@media (min-width: 761px) and (max-width: 1100px) {
+@media (min-width: 761px) and (max-width: 1250px) {
   .sim-header nav .sim-nav-wide, .sim-header nav .sim-nav-full { display: none; }
   .sim-header nav .sim-nav-short { display: inline; }
   .sim-header nav button { padding-inline: 9px; gap: 6px; }
 }
 @media (max-width: 760px) {
-  .sim-header nav button { width: min(44px, calc((100vw - 52px) / 8)); min-width: 0; overflow: hidden; }
+  .sim-header nav button { width: min(44px, calc((100vw - 52px) / 8)); min-width: 0; }
+  .sim-header nav button:focus-visible { outline-offset: -2px; }
   .sim-header nav .sim-nav-full { display: none; }
   .sim-header nav .sim-nav-short { display: inline; }
 }
 @media (max-width: 440px) {
   .sim-brand > span { display: none; }
+  .sim-shell:not(.is-embedded) .sim-header :is(.sim-nav-sound,button[lang]) { width: 32px; }
+}
+@media (max-width: 370px) {
+  .sim-header nav button[lang] > span, .sim-header nav #show-home > span { display: none; }
+  .sim-header .sim-brand { display: none; }
+  .sim-header nav { width: 100%; }
+  .sim-header nav button { flex: 1; }
+  .sim-header nav #show-storm { flex: 1.3; }
 }
 .sim-route-dot[data-dry=true] { border-color: #316795; }
 .sim-route-dot[data-clear=true] { border-color: #187565; }
@@ -297,6 +346,21 @@ button,select,input { font:inherit; } button { cursor:pointer; } button:disabled
   .sim-trip p { font-size: 13px; }
   .sim-trip button strong { font-size: 16px; }
 }
-@media (max-height: 485px) {
-  .sim-trip ~ .sim-impact-strip { display: none; }
+/* The toolbar and transport are inert in a modal. On short phones, let
+   the panel cover both without changing the map's camera or canvas size. */
+@media (max-width: 760px) and (max-height: 650px) {
+  .sim-shell.has-panel .sim-stage { z-index: 7; }
+  .sim-shell.has-panel .sim-panel-host { position: fixed; inset: 0; }
+  .sim-shell.has-panel .sim-panel { border: 0; border-radius: 0; }
+}
+@media (min-width: 550px) and (max-width: 760px) and (max-height: 485px) {
+  .sim-shell, .is-embedded.sim-shell { grid-template-rows: 44px minmax(0, 1fr) 68px; }
+  .sim-shell .sim-transport { grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr); padding-block: 6px; }
+  .sim-transport > p { grid-column: auto; display: block; }
+  .sim-transport > p span { display: block; border: 0; padding: 0; }
+  .sim-map-controls { bottom: 32px; }
+  .sim-impact-strip { bottom: calc(100% + 88px); }
+}
+@media (max-height: 485px) and (max-width: 1000px) {
+  .sim-shell:has(.sim-trip, .sim-guide:not([hidden])) .sim-impact-strip { display: none; }
 }

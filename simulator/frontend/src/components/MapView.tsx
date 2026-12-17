@@ -287,7 +287,7 @@ function MapView({ meta, roads, buildings, result, buildingMode, showWater, stor
           image: overlay,
           bounds: meta.grid.bounds,
           visible: showWater,
-          opacity: 0.92,
+          opacity: 0.76,
           textureParameters: { minFilter: 'linear', magFilter: 'linear' },
           parameters: FLAT,
         })

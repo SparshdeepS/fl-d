@@ -57,6 +57,15 @@ than merely the time label. The report distinguishes desktop mouse and emulated
 touch. A physical phone, live traffic, emergency suitability, and predictive model
 accuracy remain outside this check.
 
+## Check the area chooser and storm controls
+
+With the integrated stack running and Downtown prepared, run
+`node verify-area-storm.mjs` here. This checks the five pairs of map and
+list links, keyboard and touch interaction, the rainfall chart scale, and the
+displayed impact totals against a simulation response. It also checks Spanish
+controls and a phone rotated into landscape. The weather request is blocked
+so the initial comparison uses the dry baseline.
+
 ## Check the saved ambulance trip
 
 Run `npm run verify:trip` here with the integrated stack running, the

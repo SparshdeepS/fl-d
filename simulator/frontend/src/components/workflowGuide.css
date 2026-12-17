@@ -28,3 +28,6 @@
   .is-embedded .sim-guide { top: 12px; }
   .sim-guide li button { padding: 8px 12px; }
 }
+@media (max-width: 760px) and (max-height: 485px) {
+  .sim-guide { top: 12px; max-height: calc(100% - 24px); }
+}

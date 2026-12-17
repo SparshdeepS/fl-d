@@ -1,5 +1,5 @@
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
-import { Volume2, VolumeX, Droplets, HandCoins, Layers3, House, Languages, ListOrdered, LoaderCircle, PanelLeftOpen, PanelRightOpen, Play, Square } from 'lucide-react'
+import { Volume2, VolumeX, Droplets, HandCoins, Layers3, House, Languages, ListOrdered, LoaderCircle, CloudRain, Route, Play, Square } from 'lucide-react'
 import {
   api,
   chooseRegion,
@@ -21,7 +21,7 @@ import ControlPanel from './components/ControlPanel'
 import EventControls, { insideRegion, MAX_TRACK_POINTS, type EventSettings } from './components/EventControls'
 import ImpactPanel from './components/ImpactPanel'
 import TripComparison from './components/TripComparison'
-import Legend from './components/Legend'
+import Legend, { BuildingKey } from './components/Legend'
 import ReliefPanel, { FOCUS_PRIORITY, type ReliefFocus } from './components/ReliefPanel'
 import { assignBuildings, reliefPlan, tractNeeds, type ReliefData } from './lib/relief'
 import { createStormAudio } from './lib/stormAudio'
@@ -559,7 +559,11 @@ export default function App() {
     setDryView(false)
     setGuide(open)
     storeGuide(open)
-    if (open) setPanel(null)
+    if (open) {
+      setPanel(null)
+      setHomeMode(false)
+      setRoutePick(null)
+    }
     else requestAnimationFrame(() => document.getElementById('show-guide')?.focus())
   }
   const onGuideStep = (step: GuideStep) => {
@@ -575,15 +579,19 @@ export default function App() {
 
   const wind = Math.min(1, (controls.surge / 3) * 0.8 + (controls.rain / 200) * 0.35)
   const p = preset ? meta.presets[preset] : null
-  const scenarioLabel = preset === 'current' ? (weather ? weatherLabel(weather, lang) : t.weatherUnavailable) : (preset && t.presets[preset]?.label) || p?.label || t.customStorm
-  const scenarioDetail = preset === 'current' ? weather?.source ?? t.dryBaseline : t.simulatedScenario
+  const scenarioLabel = preset === 'current'
+    ? (weather ? weatherLabel(weather, lang) : t.dryBaseline)
+    : (preset && (t.cpNames[preset]?.title ?? t.presets[preset]?.label)) || p?.label || t.customStorm
+  const scenarioDetail = preset === 'current' ? weather?.source ?? t.weatherUnavailable : t.simulatedScenario
   const redirected = EARTH_ZONE_ID ? EARTH_ZONE_ID !== meta.region.id : Boolean(EARTH_ZONE && !overlaps(EARTH_BBOX, meta.region.bbox))
 
   const modal = compact && panel !== null
   const docked = !compact && panel
     ? panel === 'storm' ? 'dock-storm' : 'dock-right'
     : ''
+  const guideVisible = guide && !panel && !draft && !routePick && !homeMode
   const impact = result?.stats
+  const hospitalNote = result ? `${t.impSelectedHospital} · ${result.route.hospital.name}` : undefined
   const showRoute = Boolean(dest.id || dest.lonlat) && (!tripEnd || Boolean(result?.trip))
   const route = showRoute ? (tripEnd ? result?.trip : result?.route) : undefined
   const compare = route && !modal && !playing && !draft && !routePick && !homeMode &&
@@ -596,18 +604,18 @@ export default function App() {
     <div className={`sim-shell ${panel ? 'has-panel' : ''} ${docked} ${EMBEDDED ? 'is-embedded' : ''}`}>
       <a className="sim-skip" href="#sim-map">{t.skipToMap}</a>
       <header className="sim-header" inert={modal}>
-        {EMBEDDED ? <div className="sim-embed-title">{scenarioLabel}<span>{scenarioDetail}</span></div> : <div className="sim-brand"><img src={`${import.meta.env.BASE_URL}map/flud-logo.png`} width={28} height={28} alt="" /><span>flŭd</span><span className="sim-product">{t.appProduct}</span></div>}
+        {EMBEDDED ? <div className="sim-embed-title" title={`${scenarioLabel} · ${scenarioDetail}`}>{scenarioLabel}<span>{scenarioDetail}</span></div> : <div className="sim-brand"><img src={`${import.meta.env.BASE_URL}map/flud-logo.png`} width={28} height={28} alt="" /><span>flŭd</span><span className="sim-product">{t.appProduct}</span></div>}
         <nav aria-label={t.navPanels}>
+          <button type="button" id="show-storm" aria-label={t.navStormLabel} aria-expanded={panel === 'storm'} aria-controls="sim-panel" onClick={() => openPanel('storm')}><CloudRain size={18} aria-hidden="true" /><span>{t.navStorm}<span className="sim-nav-wide">{t.navStormWide}</span></span></button>
+          <button type="button" id="show-impact" aria-label={t.navImpactLabel} aria-expanded={panel === 'impact'} aria-controls="sim-panel" onClick={() => openPanel('impact')}><Route size={18} aria-hidden="true" /><span>{t.navImpact}<span className="sim-nav-wide">{t.navImpactWide}</span></span></button>
+          <button type="button" aria-label={t.navLayersLabel} aria-expanded={panel === 'layers'} aria-controls="sim-panel" onClick={() => openPanel('layers')}><Layers3 size={18} aria-hidden="true" /><span><span className="sim-nav-wide">{t.navLayersWide}</span>{t.navLayers}</span></button>
+          {relief && <button type="button" id="show-relief" aria-label={t.relTitle} aria-expanded={panel === 'relief'} aria-controls="sim-panel" onClick={() => openPanel('relief')}><HandCoins size={18} aria-hidden="true" /><span>{t.navRelief}<span className="sim-nav-wide">{t.navReliefWide}</span></span></button>}
+          <button type="button" id="show-guide" aria-label={t.navGuideLabel} title={guideVisible ? t.guideHide : t.navGuideShow} disabled={draft !== null} aria-pressed={guideVisible} onClick={() => showGuide(!guideVisible)}><ListOrdered size={18} aria-hidden="true" /><span>{t.navGuide}</span></button>
           {typeof AudioContext !== 'undefined' && <button type="button" className="sim-nav-sound" aria-label={t.navSound} title={sound ? t.navSoundMute : t.navSoundEnable} aria-pressed={!!sound} onClick={toggleSound}>
             {sound ? <Volume2 size={18} /> : <VolumeX size={18} />}<span>{t.navSoundState(!!sound)}</span>
           </button>}
           <button type="button" lang={lang === 'en' ? 'es' : 'en'} aria-label={t.langToggleLabel} title={t.langToggleLabel} onClick={() => setLang(lang === 'en' ? 'es' : 'en')}><Languages size={18} aria-hidden="true" /><span><span className="sim-nav-full">{t.langToggle}</span><span className="sim-nav-short" aria-hidden="true">{t.langToggleShort}</span></span></button>
           <button type="button" id="show-home" aria-pressed={homeMode} aria-label={homeMode ? t.homeToggleOn : t.homeToggle} title={homeMode ? t.homeToggleOn : t.homeToggle} onClick={toggleHome}><House size={18} aria-hidden="true" /><span><span className="sim-nav-full">{t.homeToggle}</span><span className="sim-nav-short" aria-hidden="true">{t.homeToggleShort}</span></span></button>
-          <button type="button" id="show-guide" aria-label={t.navGuideLabel} title={guide ? t.guideHide : t.navGuideShow} aria-pressed={guide} onClick={() => showGuide(!guide)}><ListOrdered size={18} aria-hidden="true" /><span>{t.navGuide}</span></button>
-          <button type="button" id="show-storm" aria-label={t.navStormLabel} aria-expanded={panel === 'storm'} aria-controls="sim-panel" onClick={() => openPanel('storm')}><PanelLeftOpen size={18} aria-hidden="true" /><span>{t.navStorm}<span className="sim-nav-wide">{t.navStormWide}</span></span></button>
-          <button type="button" id="show-impact" aria-label={t.navImpactLabel} aria-expanded={panel === 'impact'} aria-controls="sim-panel" onClick={() => openPanel('impact')}><PanelRightOpen size={18} aria-hidden="true" /><span>{t.navImpact}<span className="sim-nav-wide">{t.navImpactWide}</span></span></button>
-          <button type="button" aria-label={t.navLayersLabel} aria-expanded={panel === 'layers'} aria-controls="sim-panel" onClick={() => openPanel('layers')}><Layers3 size={18} aria-hidden="true" /><span><span className="sim-nav-wide">{t.navLayersWide}</span>{t.navLayers}</span></button>
-          {relief && <button type="button" id="show-relief" aria-label={t.relTitle} aria-expanded={panel === 'relief'} aria-controls="sim-panel" onClick={() => openPanel('relief')}><HandCoins size={18} aria-hidden="true" /><span>{t.navRelief}<span className="sim-nav-wide">{t.navReliefWide}</span></span></button>}
         </nav>
       </header>
       <main className="sim-stage">
@@ -617,6 +625,8 @@ export default function App() {
               routeResult={result} clearDrains={clearDrains} tripStart={tripStart} tripEnd={tripEnd} pickingRoute={routePick !== null}
               pickingHome={homeMode && draft === null && routePick === null} onPickHome={onPickHome} homeBuilding={homeMode || panel === 'home' ? homeBuilding : null} flyTo={homeFly} centerRef={mapCenter}
               relief={panel === 'relief' && reliefPlaces ? { places: reliefPlaces, highlighted: reliefHighlight, locate: reliefLocate } : null} />
+            {EMBEDDED && docked === 'dock-storm' && !showRoute && !redirected && !missingTrip && impact &&
+              <div className="sim-building-key"><BuildingKey buildingMode={buildingMode} /></div>}
             {!event && !dry && <RainOverlay rain={controls.rain} wind={wind} severity={severity} />}
           </> : <p className="sim-map-loading" role="status"><LoaderCircle size={16} aria-hidden="true" className="sim-spinner" />{t.mapLoading}</p>}
         </div>
@@ -633,12 +643,7 @@ export default function App() {
           {missingTrip && <p className="sim-zone-note" role="status">{t.tripMissing}</p>}
         </div>}
         {compare && route && <TripComparison route={route} dry={dry} clearDrains={clearDrains} onSelect={setDryView} updating={Boolean(updating && !error)} />}
-        {impact && !dry && !modal && !routePick && !draft && <dl className="sim-impact-strip" aria-label={t.stripLabel}>
-          <div><dt>{t.stripRoads}</dt><dd>{impact.roads.flooded_km.toLocaleString()} <span>km</span></dd></div>
-          <div><dt>{t.stripBuildings}</dt><dd>{impact.buildings.flooded.toLocaleString()}</dd></div>
-          <div><dt>{impact.access.newly_cut_off === undefined ? t.stripCutFacility : t.stripNewlyCut}</dt><dd>{(impact.access.newly_cut_off ?? impact.access.cut_off).toLocaleString()}</dd></div>
-        </dl>}
-        {guide && <WorkflowGuide hidden={panel !== null || draft !== null || routePick !== null || homeMode} onStep={onGuideStep} onDismiss={() => showGuide(false)}
+        {guide && <WorkflowGuide hidden={!guideVisible} onStep={onGuideStep} onDismiss={() => showGuide(false)}
           unavailable={{
             ...(controls.rain === 0 && controls.surge === 0 && { simulate: t.guideNeedStorm }),
             ...(!relief && { relief: t.guideNoTracts }),
@@ -684,8 +689,18 @@ export default function App() {
         </button>
         <div className="sim-time">
           <div><strong>{playing ? `T+${playing.t.toFixed(1)} h` : t.timeScenario(controls.duration)}</strong><span>{t.timeDetail(formatRate(controls.rain), controls.surge.toFixed(2))}</span></div>
-          <progress aria-label={t.progressLabel} max={PLAY_FRAMES} value={playing?.k ?? (result ? PLAY_FRAMES : 0)} />
+          {playing && <progress aria-label={t.progressLabel} max={PLAY_FRAMES} value={playing.k} />}
         </div>
+        {impact && !dry && !modal && !routePick && !draft && <dl className="sim-impact-strip" aria-label={t.stripLabel} aria-busy={Boolean(updating && !playing && !error)}>
+          <div title={t.stripDepth}><dt aria-description={t.stripDepth}>{t.stripRoads}</dt><dd>{impact.roads.flooded_km.toLocaleString()} <span>km</span></dd></div>
+          <div title={t.stripDepth}><dt aria-description={t.stripDepth}>{t.stripBuildings}</dt><dd>{impact.buildings.flooded.toLocaleString()}</dd></div>
+          <div title={hospitalNote}>
+            <dt aria-description={hospitalNote}>{impact.access.newly_cut_off === undefined ? t.stripCutFacility : t.stripNewlyCut}</dt>
+            <dd data-zero={(impact.access.newly_cut_off ?? impact.access.cut_off) === 0}>
+              {(impact.access.newly_cut_off ?? impact.access.cut_off).toLocaleString()}
+            </dd>
+          </div>
+        </dl>}
         <p>{t.footerNote}<br /><span>{t.footerSub}</span></p>
       </footer>
     </div>

@@ -21,12 +21,13 @@ export default function Landing({ chooseArea = false, onCloseChooser, trip }: La
   const comparing = Boolean(trip);
   const how = useRef<HTMLDialogElement>(null);
   useEffect(() => { if (showHow && !how.current?.open) how.current?.showModal(); else if (!showHow && how.current?.open) how.current.close(); syncScene.current?.(); }, [showHow]);
-  const [preview, setPreview] = useState(HOUSTON.zones[0]);
   const chooser = useRef<HTMLDialogElement>(null);
   const syncScene = useRef<(() => void) | null>(null);
   useEffect(() => {
-    if (chooseArea && !chooser.current?.open) chooser.current?.showModal();
-    else if (!chooseArea && chooser.current?.open) chooser.current.close();
+    if (chooseArea && chooser.current && !chooser.current.open) {
+      chooser.current.showModal();
+      chooser.current.querySelector('h2')?.focus();
+    } else if (!chooseArea && chooser.current?.open) chooser.current.close();
     syncScene.current?.();
   }, [chooseArea]);
   const scroller = useRef<HTMLDivElement>(null);
@@ -171,27 +172,33 @@ export default function Landing({ chooseArea = false, onCloseChooser, trip }: La
     </main>
     </>}
     <dialog className="area-chooser" ref={chooser} aria-labelledby="area-title" onCancel={onCloseChooser}>
-      <div className="area-heading"><div><h2 id="area-title">Choose a Houston study area</h2><p>Open a map to explore a storm, trace a trip, or compare relief priorities.</p></div><button type="button" onClick={onCloseChooser} aria-label="Close area selection">Close</button></div>
-      <div className="area-spread">
-        <div className="area-preview">
-          {chooseArea && <RegionInset region={HOUSTON} highlighted={preview.id} zoneHref={id => `#/zone/${id}`} onPreview={id => {
-            const area = HOUSTON.zones.find(zone => zone.id === id);
-            if (area) setPreview(area);
-          }} />}
-          <div className="area-caption"><strong>{preview.name}</strong><p>{preview.summary}</p></div>
-        </div>
-        <nav aria-label="Houston simulation areas">
-          {HOUSTON.zones.map((area, index) => <a key={area.id} href={`#/zone/${area.id}`}
-            data-preview={preview.id === area.id} onFocus={() => setPreview(area)} onMouseEnter={() => setPreview(area)}>
-            <span className="area-key" aria-hidden="true">{String.fromCharCode(65 + index)}</span>
-            <span><strong>{area.name}</strong><small>{area.area}</small><small className="area-row-summary">{area.summary}</small></span><Icon name="arrow" size={16} />
-          </a>)}
-        </nav>
-      </div>
+      <header className="area-heading">
+        <div className="area-location"><Icon name="pin" size={16} />Houston, Texas</div>
+        <button type="button" onClick={onCloseChooser} aria-label="Close area selection"><Icon name="close" size={23} /></button>
+        <h2 id="area-title" tabIndex={-1}>Choose an area</h2>
+        <p>Pick a location to see how a storm affects roads and hospital access.</p>
+      </header>
+      {chooseArea && <AreaIndex />}
     </dialog>
     <dialog className="how-dialog" ref={how} aria-label="How flŭd works" onCancel={() => setShowHow(false)} onClose={() => setShowHow(false)}>{showHow && <HowItWorks onClose={() => setShowHow(false)} />}</dialog>
     <footer className="landing-footer"><span>Houston, Texas</span><span>Overture Maps · © OpenStreetMap contributors · USGS</span></footer>
   </div>;
+}
+
+// Previewing locations shouldn't rerender the landing map behind the dialog.
+function AreaIndex() {
+  const [preview, setPreview] = useState(HOUSTON.zones[0].id);
+  return <>
+    <nav aria-label="Houston simulation areas">
+      {HOUSTON.zones.map((area, index) => <a key={area.id} href={`#/zone/${area.id}`}
+        title={area.summary} data-preview={preview === area.id} onFocus={() => setPreview(area.id)} onMouseEnter={() => setPreview(area.id)}>
+        <span className="area-key" aria-hidden="true">{String.fromCharCode(65 + index)}</span>
+        <span><strong>{area.name}</strong><small>{area.area}</small></span>
+        <Icon name="arrow" size={18} />
+      </a>)}
+    </nav>
+    <RegionInset region={HOUSTON} highlighted={preview} zoneHref={id => `#/zone/${id}`} onPreview={setPreview} />
+  </>;
 }
 
 function startJourneySound(root: HTMLElement) {

@@ -25,9 +25,12 @@ Prepare all five regions using the [simulator setup](../simulator/README.md), in
 ```powershell
 $releaseDir = Join-Path $env:TEMP ("earthlab-release-" + (Get-Date -Format yyyyMMdd-HHmmss))
 simulator/.venv/Scripts/python.exe scripts/stage_vercel.py $releaseDir
-vercel link --cwd $releaseDir --project flud --scope zaprunes-projects --yes
-vercel deploy --cwd $releaseDir --prod --skip-domain
+Set-Location $releaseDir
+vercel link --project flud --scope zaprunes-projects --yes
+vercel deploy --prod --skip-domain
 ```
+
+Run the Vercel commands inside the release directory. From the repository root the CLI applies the atlas-only `vercel.json` and the build fails, even with `--cwd`.
 
 Smoke-test the staged HTTP endpoints, then use `vercel promote <deployment-url>` from the linked release directory. Check the product domain with `QA_AQUAGRID_URL` and `QA_ATLAS_URL` set to that origin. Run `node simulator/qa/verify-storm-tracks.mjs` and `node simulator/qa/verify-storm-planning.mjs`. Each release takes its derived regional inputs from the prepared machine. Git contains the preparation and deployment code.
 

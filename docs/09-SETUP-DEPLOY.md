@@ -31,6 +31,8 @@ vercel deploy --cwd $releaseDir --prod --skip-domain
 
 Smoke-test the staged HTTP endpoints, then use `vercel promote <deployment-url>` from the linked release directory. Check the product domain with `QA_AQUAGRID_URL` and `QA_ATLAS_URL` set to that origin. Run `node simulator/qa/verify-storm-tracks.mjs` and `node simulator/qa/verify-storm-planning.mjs`. Each release takes its derived regional inputs from the prepared machine. Git contains the preparation and deployment code.
 
+The `flud` project is connected to GitHub, but a build from Git contains only the atlas and would remove the simulator from the live site. The root `vercel.json` therefore turns off automatic deployments of `main`. Release with the commands above.
+
 ## Atlas-only hosting
 
 `vercel.json` is a **configuration template**, not an existing deployment. Use

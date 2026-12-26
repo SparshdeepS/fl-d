@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { blendDepths, createStormPreview, previewSteps } from './stormPreview.ts'
+import { blendDepths, createStormPreview, previewValues } from './stormPreview.ts'
 
 const storm = { rain: 75, duration: 4, surge: 0, clog: .45 }
 const RAIN = { min: 0, max: 200 }
@@ -24,11 +24,11 @@ function setup() {
 }
 
 test('nine values cover the slider, starting with the end farther from the current storm', () => {
-  const steps = previewSteps(RAIN, 75)
-  assert.deepEqual(steps[0], [200])
-  assert.deepEqual(steps.flat().sort((a, b) => a - b), [0, 25, 50, 75, 100, 125, 150, 175, 200])
-  assert.deepEqual(previewSteps(RAIN, 150)[0], [0])
-  assert.deepEqual(previewSteps(RAIN, 150).flat().length, 9)
+  const values = previewValues(RAIN, 75)
+  assert.deepEqual(values.slice(0, 3), [200, 0, 100])
+  assert.deepEqual([...values].sort((a, b) => a - b), [0, 25, 50, 75, 100, 125, 150, 175, 200])
+  assert.deepEqual(previewValues(RAIN, 150).slice(0, 3), [0, 200, 100])
+  assert.equal(new Set(previewValues(RAIN, 150)).size, 9)
 })
 
 test('depths match the model at each row, blend between rows and stay inside the known range', () => {
@@ -50,10 +50,20 @@ test('one distant value is enough to start moving from the storm on the map', as
   await finish(0)
   assert.deepEqual(calls[0].request.values, [200])
   assert.deepEqual(seen, [[40, 0]])
+})
+
+test('a drag past the known depths fetches the end it is heading for', async () => {
+  const { preview, calls, seen, finish, prepare } = setup()
+  prepare('rain', { rain: 60 }, 'brays', [24, 0])
+  await finish(0)
   await finish(1)
-  assert.deepEqual(calls[1].request.values, [0, 100])
-  preview.move(50)
-  assert.deepEqual(seen.at(-1), [20, 0])
+  assert.deepEqual(calls.map(call => call.request.values[0]), [200, 0, 100])
+  prepare('duration', { duration: 60 }, 'brays', [24, 0])
+  preview.move(20)
+  await finish(2)
+  assert.deepEqual(calls[3].request.values, [0], 'the drag went down but the far end loaded first')
+  await finish(3)
+  assert.deepEqual(seen.at(-1), [8, 0])
 })
 
 test('each value is requested once for a whole drag and later drags of the same slider', async () => {
@@ -76,17 +86,21 @@ test('each value is requested once for a whole drag and later drags of the same 
   assert.equal(calls.length, before)
 })
 
-test('releasing the slider stops further requests; the next drag resumes them', async () => {
+test('a full simulation stops further requests; the next drag resumes them', async () => {
   const { preview, calls, finish, prepare } = setup()
   prepare('rain', {}, 'brays', [30, 0])
   await finish(0)
   preview.move(100)
-  preview.release(true)
+  preview.pause()
   await finish(1)
-  assert.equal(calls.length, 2, 'the preview kept the model busy after release')
+  assert.equal(calls.length, 3, 'another simulation stopped the slider being dragged')
+  preview.release(true)
+  preview.pause()
+  await finish(2)
+  assert.equal(calls.length, 3, 'the preview kept the model busy after release')
   assert.deepEqual([...preview.depths], [40, 0])
   prepare('rain', { rain: 100 })
-  assert.deepEqual(calls[2].request.values, [50, 150])
+  assert.deepEqual(calls[3].request.values, [50])
 })
 
 test('crossing several sliders continues only with the latest one', async () => {

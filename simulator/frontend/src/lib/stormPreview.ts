@@ -8,21 +8,18 @@ type Load = (region: string, request: PreviewRequest, signal: AbortSignal) => Pr
 /** Building depths in cm at one slider value. */
 type Row = { value: number; depths: ArrayLike<number> }
 /** What is known along one slider, in slider order, and the values still to fetch. */
-type Track = { region: string; request: Omit<PreviewRequest, 'values'>; rows: Row[]; waiting: number[][] }
+type Track = { region: string; request: Omit<PreviewRequest, 'values'>; rows: Row[]; waiting: number[] }
 
 // Nine model runs keep the blend within about 1 cm of a full simulation, on average, for every slider.
-const POINTS = 9
-// A hosted model needs about half a second per value. Start with one end, then fill in between.
-const STEPS = [[8], [0, 4], [2, 6], [1, 3], [5, 7]]
+// A hosted model needs about half a second for each. Start with the ends, then fill in between.
+const ORDER = [8, 0, 4, 2, 6, 1, 3, 5, 7]
 const DEEPEST = 255 // the preview's limit, beyond the map's color scale
 
-/** Values to request, in batches. The end farther from the current value comes first. */
-export function previewSteps({ min, max }: Range, current: number): number[][] {
+/** Values to request, in order. The end farther from the current value comes first. */
+export function previewValues({ min, max }: Range, current: number): number[] {
   const flip = current - min > max - current
-  return STEPS.map(step => step.map(i => {
-    const at = (flip ? POINTS - 1 - i : i) / (POINTS - 1)
-    return Math.round((min + (max - min) * at) * 1000) / 1000
-  }))
+  const last = ORDER.length - 1
+  return ORDER.map(i => Math.round((min + (max - min) * (flip ? last - i : i) / last) * 1000) / 1000)
 }
 
 /** Depth of every building at `value`, between its two nearest rows. */
@@ -70,20 +67,29 @@ export function createStormPreview(load: Load) {
     listeners.forEach(listener => listener())
   }
 
-  /** One request at a time, always for the slider under the pointer. */
+  /** A drag beyond the known rows needs the end it is heading for. Otherwise keep to the order. */
+  function nextValue(track: Track) {
+    const { rows, waiting } = track
+    if (position !== null && rows.length && tracks.get(moving) === track) {
+      if (position < rows[0].value) return Math.min(...waiting)
+      if (position > rows[rows.length - 1].value) return Math.max(...waiting)
+    }
+    return waiting[0]
+  }
+
+  /** One value at a time, always for the slider under the pointer, so nothing waits long for the model. */
   async function fetchRows() {
     if (running) return
     const controller = running = new AbortController()
     for (;;) {
       const track = tracks.get(selected)
-      const values = track?.waiting[0]
-      if (!values) break
+      if (!track?.waiting.length) break
+      const value = nextValue(track)
       try {
-        const bytes = await load(track.region, { ...track.request, values }, controller.signal)
+        const depths = await load(track.region, { ...track.request, values: [value] }, controller.signal)
         if (controller.signal.aborted) return
-        const count = bytes.length / values.length
-        values.forEach((value, i) => addRow(track.rows, { value, depths: bytes.subarray(i * count, (i + 1) * count) }))
-        track.waiting.shift()
+        addRow(track.rows, { value, depths })
+        track.waiting = track.waiting.filter(other => other !== value)
         if (tracks.get(moving) === track) update()
       } catch {
         if (controller.signal.aborted) return
@@ -109,7 +115,7 @@ export function createStormPreview(load: Load) {
     prepare(region: string, storm: Storm, axis: StormAxis, range: Range, current?: ArrayLike<number>) {
       const request = { ...storm, [axis]: range.min, axis }
       const key = JSON.stringify([region, request])
-      const track = tracks.get(key) ?? { region, request, rows: [], waiting: previewSteps(range, storm[axis]) }
+      const track = tracks.get(key) ?? { region, request, rows: [], waiting: previewValues(range, storm[axis]) }
       if (current) addRow(track.rows, { value: storm[axis], depths: current })
       tracks.delete(key)
       tracks.set(key, track)
@@ -126,9 +132,10 @@ export function createStormPreview(load: Load) {
     /** The slider was let go. Hold the preview until its simulation arrives, unless nothing changed. */
     release(changed: boolean) {
       held = false
-      if (changed) selected = '' // Leave the model free for the full simulation.
-      else clear()
+      if (!changed) clear()
     },
+    /** Leave the model free for a full simulation. Pointing at a slider resumes. */
+    pause() { if (!held) selected = '' },
     /** A finished simulation is on the map. */
     settle() { if (!held) clear() },
     clear,

@@ -340,8 +340,9 @@ export default function App() {
 
   useEffect(() => {
     if (!meta || meta.region.id !== region || playingRef.current) return
+    preview.pause()
     edits.send(region, { ...controls, ...routeParams(), ...(event && { event }) })
-  }, [meta, region, controls, event, routeParams, edits])
+  }, [meta, region, controls, event, routeParams, edits, preview])
 
   const stop = useCallback(() => {
     if (playingRef.current) playbackId.current++
@@ -354,6 +355,7 @@ export default function App() {
     setDryView(false)
     const generation = ++playbackId.current
     edits.cancel()
+    preview.pause()
     playingRef.current = true
     setPlaying({ k: 0, n: PLAY_FRAMES, t: 0 })
     const params = routeParams()
@@ -384,7 +386,7 @@ export default function App() {
       playingRef.current = false
       setPlaying(null)
     }
-  }, [controls, event, routeParams, edits])
+  }, [controls, event, routeParams, edits, preview])
 
   function stopAndRestore() {
     stop()

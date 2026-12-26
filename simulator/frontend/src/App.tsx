@@ -423,6 +423,14 @@ export default function App() {
   useEffect(() => {
     if (deferredFrame && sameStorm(deferredFrame.request, controls)) preview.settle()
   }, [deferredFrame, controls, preview])
+  const readySlider = (axis: StormAxis) => {
+    if (!region || buildingMode !== 'flood') return
+    const current = frame && sameStorm(frame.request, controls) ? frame.result.buildings : undefined
+    preview.prepare(region, { ...controls, ...(event && { event }) }, axis, STORM_RANGES[axis], current)
+  }
+  // Rainfall is the first slider people reach for. Get it ready once the panel and first result are in.
+  const stormOpen = panel === 'storm' && frame !== null
+  useEffect(() => { if (stormOpen) readySlider('rain') }, [stormOpen])
   const lookups = useMemo(() => scene && regionLookups(scene.buildings, relief), [scene, relief])
   const needsTracts = panel === 'impact' || panel === 'relief'
   const buildingTracts = needsTracts && lookups ? lookups.tracts : null
@@ -527,9 +535,7 @@ export default function App() {
     setControls(c)
   }
   const live = {
-    ready: (axis: StormAxis) => {
-      if (region && buildingMode === 'flood') preview.prepare(region, { ...controls, ...(event && { event }) }, axis, STORM_RANGES[axis])
-    },
+    ready: readySlider,
     move: (next: Scenario, axis: StormAxis) => {
       setDryView(false)
       setSliding(next)

@@ -279,7 +279,7 @@ class EventRoutingTests(unittest.TestCase):
                 api.preview("test-inland", request)
             self.assertEqual(error.exception.status_code, 503)
             self.assertEqual(api.simulate("test-inland", api.SimRequest(rain=100, overlay=False)).status_code, 200)
-        for values in ([10], list(range(14)), [0, float("nan")]):
+        for values in ([], list(range(14)), [0, float("nan")]):
             with self.subTest(values=values), self.assertRaises(ValidationError):
                 api.PreviewRequest(axis="rain", values=values)
 

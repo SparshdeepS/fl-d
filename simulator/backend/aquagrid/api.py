@@ -205,7 +205,7 @@ def simulate(rid: str, req: SimRequest):
 
 class PreviewRequest(StormRequest):
     axis: Literal["rain", "duration", "surge", "clog"]
-    values: list[FiniteFloat] = Field(min_length=2, max_length=13, description="Values of the axis to predict")
+    values: list[FiniteFloat] = Field(min_length=1, max_length=13, description="Values of the axis to predict")
 
 
 @app.post("/api/regions/{rid}/preview")

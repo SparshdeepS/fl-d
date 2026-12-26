@@ -130,7 +130,9 @@ async function verify(width, height, touch) {
     const value = await slider.inputValue()
     assert.notEqual(value, before, `No visible update to ${key} during drag`)
     assert.equal(requests.length, count, `Model ran during the ${key} drag`)
-    assert.equal(previews.filter(preview => preview.axis === key).length, 1, `Expected one preview for the ${key} drag`)
+    const asked = previews.filter(preview => preview.axis === key).flatMap(({ values, ...storm }) => values.map(value => JSON.stringify({ ...storm, value })))
+    assert.ok(asked.length > 0, `No preview for the ${key} drag`)
+    assert.equal(new Set(asked).size, asked.length, `The ${key} preview asked for the same depths twice`)
     if (map) {
       const deadline = Date.now() + 10_000
       while (still.equals(await map.screenshot())) assert.ok(Date.now() < deadline, 'Buildings did not follow the slider')

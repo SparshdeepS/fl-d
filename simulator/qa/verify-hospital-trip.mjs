@@ -33,11 +33,13 @@ async function verify(width, height, touch) {
     type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }],
   }))
   const requests = []
+  const previews = []
   const errors = []
   page.setDefaultTimeout(60_000)
   page.on('pageerror', e => errors.push(e.message))
   page.on('request', r => {
     if (r.url().endsWith('/simulate') && r.method() === 'POST') requests.push(r.postDataJSON())
+    if (r.url().endsWith('/preview') && r.method() === 'POST') previews.push(r.postDataJSON())
   })
   // Skip the optional live weather lookup to exercise the offline fallback.
   await page.route('**/api.open-meteo.com/**', r => r.abort())
@@ -45,7 +47,13 @@ async function verify(width, height, touch) {
   await page.locator('.landing-intro .trip-plot').waitFor()
   assert.equal(await page.locator('.trip-terrain img').count(), 2, 'The home screen should load only streets and floodwater')
   const activate = target => touch ? target.tap() : target.click()
-  await activate(page.getByRole('link', { name: 'Compare the routes' }))
+  await activate(page.getByRole('button', { name: 'Try the simulator' }))
+  await page.waitForFunction(() => {
+    const link = [...document.querySelectorAll('#landing-houston a')].find(a => a.textContent.includes('Open flŭd'))
+    const { top, bottom } = link.getBoundingClientRect()
+    return top >= 0 && bottom <= innerHeight
+  })
+  await page.goto(new URL('#/hospital', atlas).href)
   const map = page.locator('.trip-plot')
   await page.locator('.trip-map[data-view=dry]').waitFor()
   await page.evaluate(() => document.fonts.ready)
@@ -115,10 +123,19 @@ async function verify(width, height, touch) {
     const slider = frame.getByRole('slider').nth(index)
     const before = await slider.inputValue()
     const count = requests.length
+    // Drain blockage changes no rain or light, so any change on the map is building color.
+    const map = !touch && key === 'clog' && frame.locator('#deckgl-overlay')
+    const still = map && await map.screenshot()
     await drag(page, slider, dispatchTouch, 0.68)
     const value = await slider.inputValue()
     assert.notEqual(value, before, `No visible update to ${key} during drag`)
     assert.equal(requests.length, count, `Model ran during the ${key} drag`)
+    assert.equal(previews.filter(preview => preview.axis === key).length, 1, `Expected one preview for the ${key} drag`)
+    if (map) {
+      const deadline = Date.now() + 10_000
+      while (still.equals(await map.screenshot())) assert.ok(Date.now() < deadline, 'Buildings did not follow the slider')
+      assert.equal(requests.length, count)
+    }
     const response = page.waitForResponse(isSimulation)
     if (dispatchTouch) await dispatchTouch('touchEnd')
     else await page.mouse.up()

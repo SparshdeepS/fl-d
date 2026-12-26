@@ -34,6 +34,7 @@ export function Slider({
   sub,
   accent,
   onChange,
+  onReady,
 }: {
   icon: LucideIcon
   label: string
@@ -45,10 +46,12 @@ export function Slider({
   sub?: string
   accent: string
   onChange: (v: number) => void
+  /** The pointer reached the slider, so a drag may follow. */
+  onReady?: () => void
 }) {
   const pct = ((value - min) / (max - min)) * 100
   return (
-    <label className="block">
+    <label className="block" onPointerEnter={onReady} onPointerDown={onReady}>
       <div className="mb-1.5 flex items-baseline justify-between">
         <span className="flex items-center gap-1.5 whitespace-nowrap text-[12.5px] font-medium text-slate-200">
           <Icon className="h-3.5 w-3.5" style={{ color: accent }} strokeWidth={2} />

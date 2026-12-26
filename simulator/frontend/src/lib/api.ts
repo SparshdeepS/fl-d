@@ -1,4 +1,5 @@
 import { loadBuildings } from './loadBuildings'
+import type { PreviewRequest } from './stormPreview'
 
 export type LonLat = [number, number]
 
@@ -60,6 +61,9 @@ export type Buildings = {
 }
 
 export type Scenario = { rain: number; duration: number; surge: number; clog: number }
+
+export const sameStorm = (a: Scenario, b: Scenario) =>
+  a.rain === b.rain && a.duration === b.duration && a.surge === b.surge && a.clog === b.clog
 
 export type StormEvent = {
   kind: 'flood' | 'hurricane'
@@ -130,6 +134,17 @@ export type SimRequest = Scenario & {
 
 export type RegionInfo = { id: string; name: string; bbox: number[]; default: boolean; built: boolean }
 
+async function post(path: string, body: unknown, signal?: AbortSignal): Promise<Response> {
+  const r = await fetch(path, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+    signal,
+  })
+  if (!r.ok) throw new Error(`${path.split('/').at(-1)}: ${r.status} ${await r.text()}`)
+  return r
+}
+
 async function getJSON<T>(path: string, signal?: AbortSignal): Promise<T> {
   const r = await fetch(path, { signal })
   if (!r.ok) throw new Error(`${path}: ${r.status} ${await r.text()}`)
@@ -141,16 +156,11 @@ export const api = {
   meta: (region: string, signal?: AbortSignal) => getJSON<Meta>(`/api/regions/${region}/meta`, signal),
   roads: (region: string, signal?: AbortSignal) => getJSON<Roads>(`/api/regions/${region}/roads`, signal),
   buildings: loadBuildings,
-  simulate: async (region: string, req: SimRequest, signal?: AbortSignal): Promise<SimResult> => {
-    const r = await fetch(`/api/regions/${region}/simulate`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(req),
-      signal,
-    })
-    if (!r.ok) throw new Error(`simulate: ${r.status} ${await r.text()}`)
-    return r.json()
-  },
+  simulate: async (region: string, req: SimRequest, signal?: AbortSignal): Promise<SimResult> =>
+    (await post(`/api/regions/${region}/simulate`, req, signal)).json(),
+  /** Building depths in cm for each requested slider value, one byte per building. */
+  preview: async (region: string, req: PreviewRequest, signal?: AbortSignal) =>
+    new Uint8Array(await (await post(`/api/regions/${region}/preview`, req, signal)).arrayBuffer()),
 }
 
 const overlaps = (a: number[], b: number[]) =>

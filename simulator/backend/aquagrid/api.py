@@ -15,7 +15,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
-from fastapi.responses import FileResponse, ORJSONResponse
+from fastapi.responses import FileResponse, ORJSONResponse, Response
 from pydantic import BaseModel, Field
 from pydantic import FiniteFloat
 from starlette.staticfiles import StaticFiles
@@ -46,6 +46,9 @@ app.add_middleware(GZipMiddleware, minimum_size=2048, compresslevel=4)
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
 geometry_files = StaticFiles()
 _simulation_slots = BoundedSemaphore(3)
+# Separate, so slider previews can never turn a full simulation away.
+_preview_slots = BoundedSemaphore(2)
+_PREVIEW_WAIT_S = 2  # each preview takes a fraction of a second, so queue briefly
 
 
 @app.exception_handler(RequestValidationError)
@@ -55,13 +58,13 @@ async def validation_error(request: Request, error: RequestValidationError):
 
 
 @contextmanager
-def _simulation_slot():
-    if not _simulation_slots.acquire(blocking=False):
+def _simulation_slot(slots=_simulation_slots, wait=0):
+    if not slots.acquire(timeout=wait):
         raise HTTPException(503, "Simulator is busy. Try again shortly.", headers={"Retry-After": "1"})
     try:
         yield
     finally:
-        _simulation_slots.release()
+        slots.release()
 
 
 def _load_engine(region_id):
@@ -94,21 +97,24 @@ class TripRequest(BaseModel):
     end: tuple[FiniteFloat, FiniteFloat]
 
 
-class SimRequest(BaseModel):
+class StormRequest(BaseModel):
     rain: float = Field(0, ge=0, le=250, description="rain intensity, mm/h")
     duration: float = Field(1, gt=0, le=48, description="storm duration, h")
     surge: float = Field(0, ge=0, le=4, description="storm surge above high tide, m")
     clog: float = Field(0.1, ge=0, le=1, description="fraction of storm-drain capacity lost")
+    event: StormEventRequest | None = None
+
+
+class SimRequest(StormRequest):
     vehicle: Literal["sedan", "ambulance", "truck"] = "ambulance"
     hospital: str | None = Field(default=None, max_length=160)
     dest: str | None = Field(default=None, max_length=160)
     dest_lonlat: tuple[FiniteFloat, FiniteFloat] | None = None
     trip: TripRequest | None = None
     overlay: bool = True
-    event: StormEventRequest | None = None
 
 
-def _validate_event_bounds(req: SimRequest, region):
+def _validate_event_bounds(req: StormRequest, region):
     if req.event:
         west, south, east, north = region.bbox
         if any(not (west <= lon <= east and south <= lat <= north) for lon, lat in req.event.track):
@@ -194,6 +200,32 @@ def simulate(rid: str, req: SimRequest):
             return ORJSONResponse(engine.simulate(**req.model_dump()))
         except (FloatingPointError, OSError) as error:
             logging.getLogger(__name__).exception("Simulation failed for region %s", rid)
+            raise HTTPException(503, "Regional simulation data or model output is unavailable.") from error
+
+
+class PreviewRequest(StormRequest):
+    axis: Literal["rain", "duration", "surge", "clog"]
+    values: list[FiniteFloat] = Field(min_length=2, max_length=13, description="Values of the axis to predict")
+
+
+@app.post("/api/regions/{rid}/preview")
+def preview(rid: str, req: PreviewRequest):
+    """Building depths along one storm slider: a row of centimeters (uint8) for each value.
+
+    The map blends between rows while the slider moves, then runs /simulate for the chosen storm.
+    """
+    region = _region(rid)
+    _validate_event_bounds(req, region)
+    storm = req.model_dump(include={"rain", "duration", "surge", "clog", "event"})
+    with _simulation_slot(_preview_slots, _PREVIEW_WAIT_S):
+        engine = _load_engine(rid)
+        from .engine import Scenario
+
+        scenarios = [Scenario.make(**{**storm, req.axis: value}) for value in req.values]
+        try:
+            return Response(engine.building_depths(scenarios).tobytes(), media_type="application/octet-stream")
+        except (FloatingPointError, OSError) as error:
+            logging.getLogger(__name__).exception("Slider preview failed for region %s", rid)
             raise HTTPException(503, "Regional simulation data or model output is unavailable.") from error
 
 

@@ -25,7 +25,7 @@ Prepare all five regions using the [simulator setup](../simulator/README.md), in
 ```powershell
 $releaseDir = Join-Path $env:TEMP ("earthlab-release-" + (Get-Date -Format yyyyMMdd-HHmmss))
 simulator/.venv/Scripts/python.exe scripts/stage_vercel.py $releaseDir
-vercel link --cwd $releaseDir --project tidalbyte --scope sahoosegs-projects --yes
+vercel link --cwd $releaseDir --project flud --scope zaprunes-projects --yes
 vercel deploy --cwd $releaseDir --prod --skip-domain
 ```
 

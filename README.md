@@ -3,7 +3,7 @@
 See how flooding disrupts a community, identify who loses access to essential
 services, and explore where relief should be prioritized.
 
-**Compare the routes** follows an ambulance from Houston’s Museum District to
+The saved trip follows an ambulance from Houston’s Museum District to
 Red Duke Trauma Institute. Switch between three saved scenarios to see how the
 same trip changes. The comparison works without a backend or a 3D renderer.
 
@@ -26,8 +26,8 @@ estimates that exclude live traffic and field conditions.
 
 To try the saved trip and **How it works** without preparing flood models,
 run `pnpm install --frozen-lockfile` and `pnpm --filter web dev`. Open
-[localhost:5173](http://localhost:5173/) and select **Compare the routes**.
-**Explore Houston** still opens the globe. Follow the setup below for the interactive map.
+the [saved trip](http://localhost:5173/#/hospital).
+**Explore Houston** on the [home page](http://localhost:5173/) opens the globe. Follow the setup below for the interactive map.
 
 For a [short demo and offline backup](apps/web/src/features/landing/README.md#present-the-example),
 run `pnpm --filter web demo:offline` after installing dependencies. Open
@@ -68,8 +68,7 @@ Python environment. Alternatively, point to a hosted simulator map using
 pnpm dev
 ```
 
-Open [flŭd](http://127.0.0.1:5173/) and select **Compare the routes**, then **Flooded**.
-The [saved trip](http://127.0.0.1:5173/#/hospital) uses `medical-center-brays`
+Open the [saved trip](http://127.0.0.1:5173/#/hospital) and select **Flooded**. It uses `medical-center-brays`
 when you edit it. The [area chooser](http://127.0.0.1:5173/#/simulate) lets you
 switch to any prepared region.
 `pnpm dev` and `pnpm dev:integrated` run the same local stack.
@@ -94,9 +93,9 @@ Choose a Houston area. Its street and building map opens inside flŭd with a
 four-step guide (the **Guide** button shows it again):
 
 1. **Design a storm.** In **Storm controls**, choose a scenario preset or set
-   rainfall, duration, sea surge and drain blockage. Release each slider to run
-   the model once. Optionally draw the storm's
-   path on the map.
+   rainfall, duration, sea surge and drain blockage. Buildings change color as
+   you drag. Releasing the slider runs the full model once and updates the
+   streets, water and totals. Optionally draw the storm's path on the map.
 2. **Simulate community impact.** Select **Animate** to step the scenario up and
    watch road segments and buildings change.
 3. **Compare a trip and inspect emergency access.** In **Impact & routing**,

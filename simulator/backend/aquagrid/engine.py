@@ -107,46 +107,67 @@ class RegionEngine:
               f"{len(self.edge_len):,} edges, loaded in {time.time() - t0:.1f}s")
 
     # ------------------------------------------------------------------ flood
+    def _depths(self, sc: Scenario, rows: slice) -> np.ndarray:
+        """Depth in meters at a contiguous slice of prediction points. Hold _prediction_lock."""
+        static = self.static[rows]
+        rain, surge = sc.rain, sc.surge
+        if sc.event:
+            if self.storm_grid is None:
+                self.storm_grid = StormGrid.load(self.region, self.grid, self.asset_xy, self.cell_rc,
+                                                 self.meta["neighborhoods"])
+            rain = self.storm_grid.forcing(sc.event)[rows] * sc.rain
+            # The Ship Channel is our only estuarine study region. The sea level is
+            # a boundary condition and the existing depth model includes sea connectivity.
+            if sc.event.kind != "hurricane" or self.region.id != "ship-channel":
+                surge = 0
+            # Outside the swath and its downstream catchment only coastal water can
+            # reach a feature. Use the teacher's sea connectivity/backflow calculation
+            # there, avoiding surrogate residuals and full-grid inference in dry areas.
+            wet = rain > 0
+            d = np.zeros(len(static), dtype=np.float32)
+            if surge > 0:
+                columns = [FEATURES.index(name) for name in ("elev", "sea_thresh", "dist_sea", "is_bridge")]
+                elev, threshold, dist, bridge = (static[:, col] for col in columns)
+                coastal = coastal_depth(self.region.base_water_level + surge, elev, threshold, dist, bridge > 0)
+                np.clip(coastal, 0, MAX_DEPTH_M, out=d)
+            if wet.any():
+                X = self.X[:np.count_nonzero(wet)]
+                assemble(static[wet], rain[wet], sc.duration, surge, sc.clog,
+                         self.region.base_water_level, out=X)
+                d[wet] = np.maximum(d[wet], self.booster.inplace_predict(X, iteration_range=(0, self.n_trees)))
+        else:
+            X = self.X[:len(static)]
+            assemble(static, rain, sc.duration, surge, sc.clog, self.region.base_water_level, out=X)
+            d = self.booster.inplace_predict(X, iteration_range=(0, self.n_trees))
+            d = np.asarray(d, dtype=np.float32)
+        if not np.isfinite(d).all():
+            raise FloatingPointError("The regional depth model returned non-finite values.")
+        np.clip(d, 0, MAX_DEPTH_M, out=d)
+        d[d < 0.01] = 0
+        return d
+
+    def building_depths(self, scenarios) -> np.ndarray:
+        """Building depths in whole centimeters, one uint8 row per storm, for the slider preview.
+
+        Rounds like simulate() and stops at 255 cm, above the deepest step of the map's color scale.
+        """
+        _, first, last, _ = self.splits
+        frames = np.empty((len(scenarios), last - first), dtype=np.uint8)
+        for frame, sc in zip(frames, scenarios):
+            # One storm at a time, so a full simulation never waits for the whole preview.
+            with self._prediction_lock:
+                cached = self._pred_cache.get(sc)
+                depth = cached[1] if cached else self._depths(sc, slice(first, last))
+            frame[:] = np.clip(np.round(depth * 100), 0, 255)
+        return frames
+
     def predict(self, sc: Scenario):
         # The feature matrix is reused across frames and must stay paired with its storm.
         with self._prediction_lock:
             if sc in self._pred_cache:
                 self._pred_cache.move_to_end(sc)
                 return self._pred_cache[sc]
-            rain, surge = sc.rain, sc.surge
-            if sc.event:
-                if self.storm_grid is None:
-                    self.storm_grid = StormGrid.load(self.region, self.grid, self.asset_xy, self.cell_rc,
-                                                     self.meta["neighborhoods"])
-                rain = self.storm_grid.forcing(sc.event) * sc.rain
-                # The Ship Channel is our only estuarine study region. The sea level is
-                # a boundary condition and the existing depth model includes sea connectivity.
-                if sc.event.kind != "hurricane" or self.region.id != "ship-channel":
-                    surge = 0
-            if sc.event:
-                # Outside the swath and its downstream catchment only coastal water can
-                # reach a feature. Use the teacher's sea connectivity/backflow calculation
-                # there, avoiding surrogate residuals and full-grid inference in dry areas.
-                wet = rain > 0
-                d = np.zeros(len(self.static), dtype=np.float32)
-                if surge > 0:
-                    columns = [FEATURES.index(name) for name in ("elev", "sea_thresh", "dist_sea", "is_bridge")]
-                    elev, threshold, dist, bridge = (self.static[:, col] for col in columns)
-                    coastal = coastal_depth(self.region.base_water_level + surge, elev, threshold, dist, bridge > 0)
-                    np.clip(coastal, 0, MAX_DEPTH_M, out=d)
-                if wet.any():
-                    X = self.X[:np.count_nonzero(wet)]
-                    assemble(self.static[wet], rain[wet], sc.duration, surge, sc.clog,
-                             self.region.base_water_level, out=X)
-                    d[wet] = np.maximum(d[wet], self.booster.inplace_predict(X, iteration_range=(0, self.n_trees)))
-            else:
-                assemble(self.static, rain, sc.duration, surge, sc.clog, self.region.base_water_level, out=self.X)
-                d = self.booster.inplace_predict(self.X, iteration_range=(0, self.n_trees))
-                d = np.asarray(d, dtype=np.float32)
-            if not np.isfinite(d).all():
-                raise FloatingPointError("The regional depth model returned non-finite values.")
-            np.clip(d, 0, MAX_DEPTH_M, out=d)
-            d[d < 0.01] = 0
+            d = self._depths(sc, slice(None))
             a, b, c, e = self.splits
             res = (d[a:b], d[b:c], d[c:e])
             self._pred_cache[sc] = res

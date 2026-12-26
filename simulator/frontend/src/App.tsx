@@ -4,6 +4,7 @@ import {
   api,
   chooseRegion,
   overlaps,
+  sameStorm,
   type LonLat,
   type Meta,
   type RegionInfo,
@@ -28,7 +29,8 @@ import { createStormAudio } from './lib/stormAudio'
 import RainOverlay from './components/RainOverlay'
 import { useLang } from './lib/i18n'
 import HomeCard from './components/HomeCard'
-import { fetchForecastRain, ForecastError, forecastScenario, formatRate, type ForecastRain, type ForecastState } from './lib/forecast'
+import { CLOG_RANGE, DURATION_RANGE, fetchForecastRain, ForecastError, forecastScenario, formatRate, RAIN_RANGE, SURGE_RANGE, type ForecastRain, type ForecastState } from './lib/forecast'
+import { createStormPreview, type StormAxis } from './lib/stormPreview'
 import { tractBuildingCounts } from './lib/sdg'
 import { buildingCentroids, nearestBuilding } from './lib/home'
 import WorkflowGuide, { type GuideStep } from './components/WorkflowGuide'
@@ -66,6 +68,7 @@ function regionLookups({ mesh }: Scene['buildings'], relief: ReliefData | null) 
 
 const BASELINE: Scenario = { rain: 0, duration: 1, surge: 0, clog: 0.1 }
 const PLAY_FRAMES = 24
+const STORM_RANGES = { rain: RAIN_RANGE, duration: DURATION_RANGE, surge: SURGE_RANGE, clog: CLOG_RANGE }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 const smooth = (x: number) => x * x * (3 - 2 * x)
@@ -94,6 +97,9 @@ export default function App() {
   const [scene, setScene] = useState<Scene | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [controls, setControls] = useState<Scenario>(BASELINE)
+  /** The storm under a slider that is still being dragged. Rain and light follow it. */
+  const [sliding, setSliding] = useState<Scenario | null>(null)
+  const sky = sliding ?? controls
   const [preset, setPreset] = useState<string | null>(null)
   const [restoreClog, setRestoreClog] = useState<number | null>(null)
   const useInitialWeather = useRef(true)
@@ -133,10 +139,14 @@ export default function App() {
   const [showWater, setShowWater] = useState(true)
   const [frame, setFrame] = useState<{ result: SimResult; request: SimRequest } | null>(null)
   const result = frame?.result ?? null
+  const preview = useMemo(() => createStormPreview(api.preview), [])
   const edits = useMemo(() => createScenarioQueue(api.simulate, next => {
     setFrame(next)
     setError(null)
-  }, error => setError(String(error))), [])
+  }, error => {
+    setError(String(error))
+    preview.settle()
+  }), [preview])
   const [event, setEvent] = useState<StormEvent | null>(null)
   const [eventSettings, setEventSettings] = useState<EventSettings>({ kind: 'flood', radius_km: 2 })
   const [draft, setDraft] = useState<LonLat[] | null>(null)
@@ -303,9 +313,10 @@ export default function App() {
     return () => {
       load.abort()
       edits.reset()
+      preview.reset()
       playbackId.current++
     }
-  }, [region, edits])
+  }, [region, edits, preview])
 
   // Tell EarthLab the simulator is usable (clears its "Connecting to simulator…" notice).
   useEffect(() => {
@@ -406,7 +417,12 @@ export default function App() {
   }, [draft])
 
   // Keep input urgent; expensive map updates can yield while the slider moves.
-  const deferredResult = useDeferredValue(result)
+  const deferredFrame = useDeferredValue(frame)
+  const deferredResult = deferredFrame?.result ?? null
+  // Once the simulation of the chosen storm reaches the map, it replaces the slider preview.
+  useEffect(() => {
+    if (deferredFrame && sameStorm(deferredFrame.request, controls)) preview.settle()
+  }, [deferredFrame, controls, preview])
   const lookups = useMemo(() => scene && regionLookups(scene.buildings, relief), [scene, relief])
   const needsTracts = panel === 'impact' || panel === 'relief'
   const buildingTracts = needsTracts && lookups ? lookups.tracts : null
@@ -422,7 +438,7 @@ export default function App() {
     if (panel !== 'relief' || !relief || !tractNeedsAll) return null
     return reliefPlan(relief.tracts, tractNeedsAll, reliefBudget, FOCUS_PRIORITY[reliefFocus]).places
   }, [panel, relief, tractNeedsAll, reliefBudget, reliefFocus])
-  const severity = Math.min(1, controls.rain / 170 + (controls.surge / 3) * 0.6) * 0.85
+  const severity = Math.min(1, sky.rain / 170 + (sky.surge / 3) * 0.6) * 0.85
   const mapSeverity = useDeferredValue(severity)
   // Footprint centroids, for when a tap in "Check my home" misses every building.
   const centroids = homeMode && lookups ? lookups.centroids : null
@@ -510,6 +526,22 @@ export default function App() {
     setPreset(null)
     setControls(c)
   }
+  const live = {
+    ready: (axis: StormAxis) => {
+      if (region && buildingMode === 'flood') preview.prepare(region, { ...controls, ...(event && { event }) }, axis, STORM_RANGES[axis])
+    },
+    move: (next: Scenario, axis: StormAxis) => {
+      setDryView(false)
+      setSliding(next)
+      if (buildingMode === 'flood') preview.move(next[axis])
+      // Response times depend on the road network, so these colors need the full simulation.
+      else if (region && !playingRef.current) edits.send(region, { ...next, ...routeParams(), ...(event && { event }) })
+    },
+    end: (changed: boolean) => {
+      setSliding(null)
+      preview.release(changed)
+    },
+  }
   const applyForecast = (forecast: ForecastRain) => {
     const next = forecastScenario(forecast)
     // The fetch is async: merge into the latest sliders so surge, clog and any moves made meanwhile survive.
@@ -577,7 +609,7 @@ export default function App() {
     return <Splash error={error ?? undefined} name={regions.find((r) => r.id === region)?.name} />
   }
 
-  const wind = Math.min(1, (controls.surge / 3) * 0.8 + (controls.rain / 200) * 0.35)
+  const wind = Math.min(1, (sky.surge / 3) * 0.8 + (sky.rain / 200) * 0.35)
   const p = preset ? meta.presets[preset] : null
   const scenarioLabel = preset === 'current'
     ? (weather ? weatherLabel(weather, lang) : t.dryBaseline)
@@ -598,8 +630,7 @@ export default function App() {
     !redirected && !guide && (!panel || panel === 'storm' || panel === 'impact')
   const dry = Boolean(compare && dryView)
   const clearDrains = result?.scenario.clog === 0 && (result.scenario.rain > 0 || result.scenario.surge > 0)
-  const updating = frame && (frame.request.rain !== controls.rain || frame.request.duration !== controls.duration ||
-    frame.request.surge !== controls.surge || frame.request.clog !== controls.clog)
+  const updating = frame && !sameStorm(frame.request, controls)
   return (
     <div className={`sim-shell ${panel ? 'has-panel' : ''} ${docked} ${EMBEDDED ? 'is-embedded' : ''}`}>
       <a className="sim-skip" href="#sim-map">{t.skipToMap}</a>
@@ -623,11 +654,11 @@ export default function App() {
           {scene ? <>
             <scene.MapView key={meta.region.id} meta={meta} roads={scene.roads} buildings={scene.buildings} result={dry ? null : deferredResult} dry={dry} buildingMode={dry ? 'flood' : buildingMode} showWater={showWater} storm={event || dry ? 0 : mapSeverity} onPick={onPick} eventTrack={draft ?? event?.track} pickingTrack={draft !== null} showRoute={showRoute}
               routeResult={result} clearDrains={clearDrains} tripStart={tripStart} tripEnd={tripEnd} pickingRoute={routePick !== null}
-              pickingHome={homeMode && draft === null && routePick === null} onPickHome={onPickHome} homeBuilding={homeMode || panel === 'home' ? homeBuilding : null} flyTo={homeFly} centerRef={mapCenter}
+              pickingHome={homeMode && draft === null && routePick === null} onPickHome={onPickHome} homeBuilding={homeMode || panel === 'home' ? homeBuilding : null} flyTo={homeFly} preview={preview} centerRef={mapCenter}
               relief={panel === 'relief' && reliefPlaces ? { places: reliefPlaces, highlighted: reliefHighlight, locate: reliefLocate } : null} />
             {EMBEDDED && docked === 'dock-storm' && !showRoute && !redirected && !missingTrip && impact &&
               <div className="sim-building-key"><BuildingKey buildingMode={buildingMode} /></div>}
-            {!event && !dry && <RainOverlay rain={controls.rain} wind={wind} severity={severity} />}
+            {!event && !dry && <RainOverlay rain={sky.rain} wind={wind} severity={severity} />}
           </> : <p className="sim-map-loading" role="status"><LoaderCircle size={16} aria-hidden="true" className="sim-spinner" />{t.mapLoading}</p>}
         </div>
         {(!EMBEDDED || redirected || missingTrip) && <div className="sim-summary" inert={modal}>
@@ -659,7 +690,7 @@ export default function App() {
         {routePick && <div className="route-pick-hint" role="status">{pickMessage || (routePick === 'start' ? t.pickStart : t.pickEnd)} <button type="button" onClick={() => { setRoutePick(null); setPanel('impact') }}>{t.cancel}</button></div>}
         {panel && <div ref={panelRef} id="sim-panel" className="sim-panel-host" role={compact ? 'dialog' : 'region'} aria-modal={compact || undefined} aria-labelledby={`${panel}-panel-title`}>
           {panel === 'storm' && <ControlPanel restoreClog={restoreClog} compactRoute={compact && !error ? route : undefined}
-            updating={Boolean(updating && !playing)} weatherLabel={(weather ? weatherLabel(weather, lang) : t.weatherUnavailable)} meta={meta} controls={controls} preset={preset} onControls={onControls} onPreset={onPreset} playing={playing} onPlay={play} onStop={stopAndRestore} onCollapse={closePanel} embedded={EMBEDDED}
+            updating={Boolean(updating && !playing)} weatherLabel={(weather ? weatherLabel(weather, lang) : t.weatherUnavailable)} meta={meta} controls={controls} preset={preset} onControls={onControls} live={live} onPreset={onPreset} playing={playing} onPlay={play} onStop={stopAndRestore} onCollapse={closePanel} embedded={EMBEDDED}
             eventControls={<EventControls meta={meta} event={event} settings={eventSettings} onTrack={applyTrack} forecast={forecast} forecastCurrent={forecastCurrent} onForecast={loadForecast}
               onSettings={settings => { setEventSettings(settings); if (event) { stop(); setFrame(null); setEvent({ ...event, ...settings }) } }}
               onDraw={() => { if (playingRef.current) stopAndRestore(); setPanel(null); setDrawMessage(''); setDraft([]); requestAnimationFrame(() => document.getElementById('sim-map')?.focus()) }} />} />}

@@ -10,8 +10,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 12
     env:
-      QA_AQUAGRID_URL: https://tidalbyte.vercel.app
-      QA_ATLAS_URL: https://tidalbyte.vercel.app/
+      QA_AQUAGRID_URL: https://flud-rouge.vercel.app
+      QA_ATLAS_URL: https://flud-rouge.vercel.app/
       QA_CHROME_PATH: /usr/bin/google-chrome
       QA_SOFTWARE_GL: '1'
     steps:

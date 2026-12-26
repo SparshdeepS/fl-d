@@ -251,6 +251,38 @@ class EventRoutingTests(unittest.TestCase):
             self.assertNotIn(storms[1], self.engine._pred_cache)
             self.assertIs(self.engine.predict(storms[0]), held)
 
+    def test_slider_preview_matches_full_simulations_with_and_without_a_storm_path(self):
+        rains = [0, 75, 150, 200]
+        with patch.object(api, "_region", return_value=self.engine.region), \
+                patch.object(api, "_load_engine", return_value=self.engine):
+            for event in (None, self.event):
+                with self.subTest(event=event):
+                    body = api.preview("test-inland", api.PreviewRequest(
+                        duration=4, clog=0.1, event=event, axis="rain", values=rains)).body
+                    rows = np.frombuffer(body, dtype=np.uint8).reshape(len(rains), -1)
+                    self.assertEqual(len(self.engine._pred_cache), 0)
+                    full = [self.run_scenario(rain=rain, event=event)["buildings"] for rain in rains]
+                    np.testing.assert_array_equal(rows, full)
+                    self.engine._pred_cache.clear()
+            # Deeper than the map's color scale: stop at the largest value a byte can hold.
+            deep = api.preview("test-inland", api.PreviewRequest(rain=200, axis="surge", values=[0, 4]))
+            self.assertEqual(list(deep.body), [100, 100, 255, 255])
+
+    def test_busy_previews_leave_room_for_full_simulations(self):
+        request = api.PreviewRequest(axis="rain", values=[0, 200])
+        with patch.object(api, "_region", return_value=self.engine.region), \
+                patch.object(api, "_load_engine", return_value=self.engine), \
+                patch.object(api, "_PREVIEW_WAIT_S", 0), \
+                api._simulation_slot(api._preview_slots), \
+                api._simulation_slot(api._preview_slots):
+            with self.assertRaises(HTTPException) as error:
+                api.preview("test-inland", request)
+            self.assertEqual(error.exception.status_code, 503)
+            self.assertEqual(api.simulate("test-inland", api.SimRequest(rain=100, overlay=False)).status_code, 200)
+        for values in ([10], list(range(14)), [0, float("nan")]):
+            with self.subTest(values=values), self.assertRaises(ValidationError):
+                api.PreviewRequest(axis="rain", values=values)
+
     def test_only_estuarine_hurricane_uses_coastal_surge(self):
         hurricane = {**self.event, "kind": "hurricane"}
         self.assertEqual(self.run_scenario(rain=0, surge=1, event=hurricane)["edges"], [0, 0, 0])

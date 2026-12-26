@@ -10,11 +10,12 @@ import {
   Square,
   Waves,
 } from 'lucide-react'
-import type { Meta, RouteComparison, Scenario } from '../lib/api'
+import { sameStorm, type Meta, type RouteComparison, type Scenario } from '../lib/api'
 import { useRef, useState, type ReactNode } from 'react'
-import { DURATION_RANGE, DURATION_STEP, formatRate, RAIN_RANGE } from '../lib/forecast'
+import { DURATION_RANGE, DURATION_STEP, formatRate, RAIN_RANGE, SURGE_RANGE } from '../lib/forecast'
 import { useLang } from '../lib/i18n'
 import { tripTime } from '../lib/routeSelection'
+import type { StormAxis } from '../lib/stormPreview'
 import { Panel, Slider } from './ui'
 import './stormControls.css'
 
@@ -28,6 +29,12 @@ type Props = {
   updating: boolean
   preset: string | null
   onControls: (c: Scenario) => void
+  /** Building colors that follow a slider during a drag. */
+  live: {
+    ready: (axis: StormAxis) => void
+    move: (c: Scenario, axis: StormAxis) => void
+    end: (changed: boolean) => void
+  }
   onPreset: (key: string) => void
   playing: { k: number; n: number; t: number } | null
   onPlay: () => void
@@ -37,22 +44,27 @@ type Props = {
   embedded: boolean
 }
 
-export default function ControlPanel({ meta, weatherLabel, controls: committed, restoreClog, compactRoute, updating, preset, onControls, onPreset, playing, onPlay, onStop, onCollapse, embedded, eventControls }: Props) {
+export default function ControlPanel({ meta, weatherLabel, controls: committed, restoreClog, compactRoute, updating, preset, onControls, live, onPreset, playing, onPlay, onStop, onCollapse, embedded, eventControls }: Props) {
   const { t } = useLang()
-  // Keep the value and total local during a drag. Only a completed edit needs
-  // a new flood prediction, road routing, building colors and rain animation.
+  // Keep the value and total local during a drag. The buildings follow through `live`.
+  // Only a completed edit needs a full flood prediction, road routing and rain animation.
   const [draft, setDraft] = useState<Scenario | null>(null)
   const dragging = useRef<HTMLInputElement | null>(null)
   const controls = draft ?? committed
-  const set = (k: keyof Scenario) => (v: number) => {
+  const set = (k: StormAxis) => (v: number) => {
     const next = { ...controls, [k]: v }
-    if (dragging.current) setDraft(next)
-    else onControls(next)
+    if (dragging.current) {
+      setDraft(next)
+      live.move(next, k)
+    } else onControls(next)
   }
   const finish = ({ target }: { target: EventTarget }) => {
     if (dragging.current !== target) return
     dragging.current = null
-    if (draft && (Object.keys(draft) as (keyof Scenario)[]).some(key => draft[key] !== committed[key])) onControls(draft)
+    if (!draft) return
+    const changed = !sameStorm(draft, committed)
+    if (changed) onControls(draft)
+    live.end(changed)
     setDraft(null)
   }
   const total = controls.rain * controls.duration
@@ -131,6 +143,7 @@ export default function ControlPanel({ meta, weatherLabel, controls: committed, 
               sub={`${(controls.rain / 25.4).toFixed(1)} in/h`}
               accent="#83b6dd"
               onChange={set('rain')}
+              onReady={() => live.ready('rain')}
             />
             <Slider
               icon={Hourglass}
@@ -142,18 +155,20 @@ export default function ControlPanel({ meta, weatherLabel, controls: committed, 
               display={`${controls.duration} h`}
               accent="#83b6dd"
               onChange={set('duration')}
+              onReady={() => live.ready('duration')}
             />
             <Slider
               icon={Waves}
               label={t.cpSurge}
               value={controls.surge}
-              min={0}
-              max={3}
+              min={SURGE_RANGE.min}
+              max={SURGE_RANGE.max}
               step={0.05}
               display={`+${controls.surge.toFixed(2)} m`}
               sub={`${(controls.surge * 3.281).toFixed(1)} ft`}
               accent="#6fa6b6"
               onChange={set('surge')}
+              onReady={() => live.ready('surge')}
             />
             <Slider
               icon={Droplets}
@@ -166,6 +181,7 @@ export default function ControlPanel({ meta, weatherLabel, controls: committed, 
               sub={t.cpClogSub}
               accent="#9ce4d4"
               onChange={(v) => set('clog')(v / 100)}
+              onReady={() => live.ready('clog')}
             />
           </div>
           {nextClog !== null && <button type="button" className="storm-drains"

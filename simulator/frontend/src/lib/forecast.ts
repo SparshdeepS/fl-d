@@ -11,6 +11,8 @@ export type Range = { min: number; max: number }
 /** Slider limits shared with ControlPanel. */
 export const RAIN_RANGE: Range = { min: 0, max: 200 }
 export const DURATION_RANGE: Range = { min: 0.25, max: 24 }
+export const SURGE_RANGE: Range = { min: 0, max: 3 }
+export const CLOG_RANGE: Range = { min: 0, max: 1 }
 /** Duration slider step (h). */
 export const DURATION_STEP = 0.25
 

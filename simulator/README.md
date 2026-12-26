@@ -27,7 +27,7 @@ From `simulator/backend`, prepare all five zones sequentially with the simulator
 ../.venv/Scripts/python.exe -m aquagrid.prepare_zones
 ```
 
-After completing the [flŭd setup](../README.md), run `pnpm dev` from the repository root. Select **Compare the routes** and **Customize storm** for the Medical Center example or open the [Houston area chooser](http://127.0.0.1:5173/#/simulate) directly. The [standalone map](http://127.0.0.1:5174) also accepts `?region=<id>`. The [AquaGrid region catalog](http://127.0.0.1:8001/api/regions) reports which regions are built.
+After completing the [flŭd setup](../README.md), run `pnpm dev` from the repository root. Open the [saved trip](http://127.0.0.1:5173/#/hospital) and select **Customize storm** for the Medical Center example or open the [Houston area chooser](http://127.0.0.1:5173/#/simulate) directly. The [standalone map](http://127.0.0.1:5174) also accepts `?region=<id>`. The [AquaGrid region catalog](http://127.0.0.1:8001/api/regions) reports which regions are built.
 
 For standalone development, start Uvicorn with `python -m uvicorn aquagrid.api:app --port 8000` from `simulator/backend` using the simulator environment, and `npm run dev -- --port 5174` from `simulator/frontend`. Set the frontend process variable `AQUAGRID_API` when its API runs at a different address. To embed a separately served simulator, set `VITE_SIMULATOR_URL` to its public URL before starting or building the atlas. A static deployment of the simulator must forward its `/api/` requests to the AquaGrid backend.
 
@@ -43,7 +43,9 @@ The overlay follows whatever storm is on screen, including storm paths. Census t
 
 Open **Impact & routing**, then choose a starting place and a destination. Both ends can be set with a map pin. The menus also let you choose a named place without using the map. For a custom trip, the facility selector still controls the separate hospital-access and infrastructure calculations.
 
-Use **Dry** and **Storm** on the map to switch between the returned routes without running a new simulation. On a phone, choose **View map** first. The camera fits both paths when you choose endpoints. It stays in place when you switch conditions. Dragging the storm sliders updates the values immediately and runs the model when you release. Keyboard adjustments run immediately.
+Use **Dry** and **Storm** on the map to switch between the returned routes without running a new simulation. On a phone, choose **View map** first. The camera fits both paths when you choose endpoints. It stays in place when you switch conditions. Keyboard adjustments to the storm sliders run the model immediately.
+
+While you drag a storm slider, the buildings, rain and light follow it. The simulator requests building depths at nine positions along the slider when the pointer reaches it (`POST /api/regions/{id}/preview`), and the browser blends between them. In two regions checked against the full model, the blend was within 1 cm on average. Releasing the slider runs the full model once, which updates the streets, standing water, routes and totals and replaces the preview. With **ER access** colors, the full model runs repeatedly during the drag because response times depend on the road network.
 
 The simulator compares the fastest paths through the same road network under dry and modeled flood conditions. It shows how far each selected pin was snapped to a road node. Travel time covers the modeled road path and excludes the distance from a pin to its snapped node, live traffic and field conditions.
 

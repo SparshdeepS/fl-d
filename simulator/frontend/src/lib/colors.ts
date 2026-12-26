@@ -1,6 +1,6 @@
 export type RGBA = [number, number, number, number]
 
-type Stop = [number, number, number, number, number?]
+export type Stop = [number, number, number, number, number?]
 
 function ramp(stops: Stop[], v: number): RGBA {
   if (v <= stops[0][0]) {
@@ -38,7 +38,8 @@ export function roadColor(depthM: number, clearance: number, bridge: boolean): R
   return ramp(ROAD_WET, depthM)
 }
 
-const BLD_FLOOD: Stop[] = [
+/** Building color scales, also compiled into the map's shader by buildingTint.ts. */
+export const BLD_FLOOD: Stop[] = [
   [0.0, 206, 200, 188],
   [0.05, 165, 222, 250],
   [0.15, 96, 186, 250],
@@ -47,12 +48,14 @@ const BLD_FLOOD: Stop[] = [
   [2.5, 30, 41, 130],
 ]
 
+export const BLD_DRY: RGBA = [206, 200, 188, 225]
+
 export function buildingFloodColor(depthM: number): RGBA {
-  if (depthM < 0.03) return [206, 200, 188, 225]
+  if (depthM < 0.03) return BLD_DRY
   return ramp(BLD_FLOOD, depthM)
 }
 
-const ACCESS: Stop[] = [
+export const ACCESS: Stop[] = [
   [0, 52, 211, 153],
   [5, 163, 230, 53],
   [10, 250, 204, 21],

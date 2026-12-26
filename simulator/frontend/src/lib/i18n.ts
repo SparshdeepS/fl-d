@@ -346,7 +346,7 @@ const en = {
 
   // ControlPanel
   cpTitle: 'Storm controls',
-  cpSubtitle: 'Release a slider to update the map',
+  cpSubtitle: 'Buildings change as you drag',
   cpCollapse: 'Collapse storm controls',
   cpCurrent: 'Current Weather',
   cpPresets: 'Rainfall presets',
@@ -773,7 +773,7 @@ const es: Dict = {
   tipWall: (cm) => `Agua en la pared más baja ${cm} cm`,
 
   cpTitle: 'Controles de tormenta',
-  cpSubtitle: 'Suelta para actualizar el mapa',
+  cpSubtitle: 'Los edificios cambian al arrastrar',
   cpCollapse: 'Contraer los controles de tormenta',
   cpCurrent: 'Clima actual',
   cpPresets: 'Lluvias de ejemplo',

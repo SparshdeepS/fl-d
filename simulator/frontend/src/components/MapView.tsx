@@ -24,7 +24,9 @@ setWorkerUrl('/maplibre/maplibre-gl-worker.mjs')
 import { CUT_OFF, type LonLat, type Meta, type Roads, type SimResult, type ViewState } from '../lib/api'
 import type { PreparedBuildings } from '../lib/buildingGeometry'
 import { useRouteMarker } from './useRouteMarker'
-import { accessColor, buildingFloodColor, ROAD_BLOCKED, roadColor } from '../lib/colors'
+import { BUILDING_TINT, BuildingTint, CUT_OFF_VALUE } from './buildingTint'
+import { ROAD_BLOCKED, roadColor } from '../lib/colors'
+import type { StormPreview } from '../lib/stormPreview'
 import { decodeClosures, isRoadClosed, streetWater, streetWidth, type WaterSymbol } from '../lib/floodMapGeometry'
 import { fitEventTrack, fitTrip } from '../lib/trackCamera'
 import { ROAD_WATER } from './roadWaterExtension'
@@ -115,6 +117,8 @@ type Props = {
    * With `ifFar`, only move when zoomed out too far to see a single building.
    */
   flyTo?: { lon: number; lat: number; n: number; ifFar?: boolean } | null
+  /** Depths along the storm slider being dragged. They color the buildings until the simulation is ready. */
+  preview?: StormPreview
   /** Receives the camera centre as it moves, without re-rendering the app. */
   centerRef?: { current: LonLat | null }
 }
@@ -136,7 +140,7 @@ function useDecodedImage(url?: string) {
   return decoded && decoded.url === url ? decoded.image : null
 }
 
-function MapView({ meta, roads, buildings, result, buildingMode, showWater, storm, onPick, eventTrack = NO_TRACK, pickingTrack = false, relief = null, showRoute = true, pickingRoute, tripStart, tripEnd, routeResult, dry, clearDrains, pickingHome = false, onPickHome, homeBuilding = null, flyTo = null, centerRef }: Props) {
+function MapView({ meta, roads, buildings, result, buildingMode, showWater, storm, onPick, eventTrack = NO_TRACK, pickingTrack = false, relief = null, showRoute = true, pickingRoute, tripStart, tripEnd, routeResult, dry, clearDrains, pickingHome = false, onPickHome, homeBuilding = null, flyTo = null, preview, centerRef }: Props) {
   const { t } = useLang()
   const deckRef = useRef<DeckGLRef>(null)
   const surface = useRef<HTMLDivElement>(null)
@@ -270,6 +274,19 @@ function MapView({ meta, roads, buildings, result, buildingMode, showWater, stor
   const bldDepth = result?.buildings
   const access = result?.access
 
+  const tint = useMemo(() => new BuildingTint(buildings.mesh.length,
+    !window.matchMedia('(prefers-reduced-motion: reduce)').matches), [buildings])
+  useEffect(() => () => tint.destroy(), [tint])
+  useEffect(() => {
+    const none = new Float32Array(buildings.mesh.length)
+    const finished = buildingMode === 'access'
+      ? access ? Float32Array.from(access, value => value === CUT_OFF ? CUT_OFF_VALUE : value) : none
+      : bldDepth ? Float32Array.from(bldDepth) : none
+    const show = () => tint.show((buildingMode === 'flood' && !dry && preview?.depths) || finished, buildingMode)
+    show()
+    return preview?.subscribe(show)
+  }, [tint, buildings, buildingMode, access, bldDepth, dry, preview])
+
   const lighting = useMemo(() => {
     const ambient = new AmbientLight({ color: [255, 255, 255], intensity: 1.05 })
     const sun = new DirectionalLight({ color: [255, 240, 220], intensity: 1.7, direction: [-3, -8, -3] })
@@ -316,26 +333,20 @@ function MapView({ meta, roads, buildings, result, buildingMode, showWater, stor
         getWidth: [resultKey, showWater],
       },
     })
-    const bldLayer = new SolidPolygonLayer<number>({
+    const bldLayer = new SolidPolygonLayer<number, { tint: BuildingTint }>({
       id: 'buildings',
       data: buildings.mesh,
       _normalize: false,
       extruded: true,
-      getFillColor: (_, { index: i }) => {
-        if (buildingMode === 'access') {
-          const a = access?.[i]
-          return accessColor(a === undefined ? 0 : a === CUT_OFF ? null : a / 10)
-        }
-        return buildingFloodColor((bldDepth?.[i] ?? 0) / 100)
-      },
+      tint,
+      extensions: [BUILDING_TINT],
       material: { ambient: 0.4, diffuse: 0.65, shininess: 28, specularColor: [70, 80, 100] },
       pickable: true,
       autoHighlight: true,
       highlightColor: [255, 255, 255, 90],
-      updateTriggers: { getFillColor: [resultKey, buildingMode] },
     })
     return { water, roadLayer, bldLayer }
-  }, [overlay, showWater, meta, roads, buildings, roadIdx, edgeDepth, closures, bldDepth, access, clearance, buildingMode, resultKey])
+  }, [overlay, showWater, meta, roads, buildings, roadIdx, edgeDepth, closures, clearance, tint, resultKey])
 
   const route = showRoute ? (tripEnd ? routeResult?.trip : routeResult?.route) : undefined
   const cur = dry ? route?.dry : route?.current

@@ -3,9 +3,9 @@ import { Icon } from '../../app/Icon';
 import { RoutePreview } from './HospitalTrip';
 import './home-motion.css';
 
-type Props = { paused: boolean; onExplore: () => void };
+type Props = { paused: boolean; onStart: () => void; onExplore: () => void };
 
-export default function HomeIntro({ paused, onExplore }: Props) {
+export default function HomeIntro({ paused, onStart, onExplore }: Props) {
   const intro = useRef<HTMLElement>(null);
   const [inspected, setInspected] = useState(false);
 
@@ -104,7 +104,7 @@ export default function HomeIntro({ paused, onExplore }: Props) {
       </span></h1>
       <p>In this Houston simulation, a two‑minute ambulance trip takes nearly seven. See what changes when the drains are clear.</p>
       <div className="landing-actions">
-        <a href="#/hospital" className="landing-primary">Compare the routes <Icon name="arrow" size={18} /></a>
+        <button type="button" className="landing-primary" onClick={onStart}>Try the simulator <Icon name="down" size={18} /></button>
         <button type="button" className="landing-text-link" onClick={onExplore}>Explore Houston <Icon name="down" size={15} /></button>
       </div>
     </div>

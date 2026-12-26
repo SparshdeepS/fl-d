@@ -135,7 +135,8 @@
   .waterline svg + svg { transform: translateX(calc(var(--tide, 0) * -19%)); }
   .landing :is(.landing-primary, .landing-text-link, .landing-open) svg { transition: transform 170ms ease-out; }
   .landing :is(.landing-primary, .landing-open):is(:hover, :focus-visible) svg { transform: translateX(4px); }
-  .landing-text-link:is(:hover, :focus-visible) svg { transform: translateY(4px); }
+  .landing-text-link:is(:hover, :focus-visible) svg,
+  .landing .landing-intro .landing-primary:is(:hover, :focus-visible) svg { transform: translateY(4px); }
   .landing-intro:has(.landing-primary:is(:hover, :focus-visible)) .trip-plot > svg .trip-trace {
     animation: compare-route 1150ms ease-out both;
   }

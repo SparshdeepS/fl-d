@@ -24,6 +24,12 @@ for (const tile of aerial.assets) {
   assert.equal(bytes.toString("ascii", 8, 12), "WEBP");
   assert.equal(tile.bboxWgs84.length, 4);
 }
+for (const name of ["earth-natural.webp", "houston-preview.webp"]) {
+  const bytes = await readFile(mapFile(name));
+  assert.equal(bytes.toString("ascii", 8, 12), "WEBP");
+  // The landing globe can't start until these arrive.
+  assert.ok(bytes.length < 200_000, `${name} is too large to load first`);
+}
 for (const view of ["streets", "dry", "flooded", "clear-drains"]) {
   const full = await readFile(mapFile(`hospital-${view}.webp`));
   const small = await readFile(mapFile(`hospital-${view}-small.webp`));

@@ -9,7 +9,8 @@ afterEach(() => vi.unstubAllEnvs());
 describe('hospital comparison', () => {
   it('keeps the home screen free of the globe, aerial imagery and simulator until requested', () => {
     const html = renderToStaticMarkup(<Landing />);
-    expect(html).toContain('Compare the routes');
+    expect(html).toMatch(/<button[^>]*>Try the simulator/);
+    expect(html).toMatch(/<a[^>]*href="#\/simulate"[^>]*>Open flŭd/);
     expect(html).toContain('Explore Houston');
     expect(html).toContain('Choose an area');
     expect(html).toContain('hospital-flooded.webp');

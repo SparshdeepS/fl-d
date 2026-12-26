@@ -23,7 +23,7 @@ motion disables the lens and ripples while keeping both buttons available.
 Both routes and times come from the saved example. The first comparison
 loads the alternate map locally without calling the simulation API.
 
-1. Choose **Compare the routes**. In the saved example the ambulance takes 1 min 51 s on dry roads.
+1. Open the [saved trip](http://127.0.0.1:5173/#/hospital). In the saved example the ambulance takes 1 min 51 s on dry roads.
 2. Choose **Flooded**. After four hours of rain at 75 mm/h with 45% drain capacity lost, the model closes four segments of the dry route. The detour takes 6 min 45 s.
 3. Choose **Clear drains**. The model changes only drain blockage. The new trip takes 3 min 43 s and three segments stay closed.
 4. Open **How many buildings lose access?** to compare the buildings that lose every modeled ambulance route to the selected hospital. This is a count of buildings in the study area. It does not measure people in need or the hospital’s operating status.
@@ -47,4 +47,8 @@ The route follows an undirected network with modeled vehicle thresholds. It excl
 
 ## Other entry points
 
-**Explore Houston** loads Cesium on demand. The globe uses the bundled Natural Earth overview and attributed imagery when available. If rendering fails, the Houston archive image and area chooser remain available. **How it works** includes the interactive inputs diagram. `#/simulate` opens the chooser, `#/zone/<id>` opens a region, and the legacy `#/atlas` and `#/earth` links still resolve.
+**Try the simulator** scrolls to **Open flŭd** at the end of the page, which opens the area chooser. **Explore Houston** stops at the globe. Scrolling moves the camera from orbit to Houston along one fixed path. `landingGlobe.ts` draws it in WebGL2 without Cesium.
+
+The globe starts loading 0.6 seconds after the page opens, or on the first scroll when the browser asks to save data. Two bundled images under 200 KB each cover the whole trip. NASA Blue Marble tiles from the USGS service and the full Houston photos then fade in over them. Scrolling never waits for a download. If USGS is unreachable the bundled images stay in view. If WebGL2 is unavailable the page shows a still Earth and the Houston photo.
+
+**How it works** includes the interactive inputs diagram. `#/simulate` opens the chooser, `#/zone/<id>` opens a region, and the legacy `#/atlas` and `#/earth` links still resolve.

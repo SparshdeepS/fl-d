@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import type { LandingGlobe } from './landingGlobe';
+import { createLandingGlobe, type LandingGlobe } from './landingGlobe';
+import { glideTo } from './glide';
 import type { TripView } from '../../app/route';
 import { RegionInset } from '../earth/RegionInset';
 import { HOUSTON } from '../earth/zones';
@@ -35,7 +36,7 @@ export default function Landing({ chooseArea = false, onCloseChooser, trip }: La
   const stage = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLDivElement>(null);
   const [failed, setFailed] = useState(false);
-  const [visitedEarth, setVisitedEarth] = useState(false);
+  const [showPoster, setShowPoster] = useState(false);
 
   useEffect(() => {
     scroller.current?.scrollTo({ top: 0 });
@@ -45,68 +46,57 @@ export default function Landing({ chooseArea = false, onCloseChooser, trip }: La
     if (comparing) return;
     const root = scroller.current!, visual = stage.current!, mount = canvas.current!;
     let globe: LandingGlobe | undefined;
-    let importing = false;
-    let disposed = false;
-    let unavailable = false;
-    let visible = false;
-    let progress = 0;
     let globeReady = false;
+    let unavailable = false;
     const orbit = root.querySelector<HTMLElement>('#landing-earth')!;
     const houston = root.querySelector<HTMLElement>('#landing-houston')!;
     const clamp = (value: number) => Math.min(1, Math.max(0, value));
 
     const fail = () => {
-      if (disposed) return;
       unavailable = true;
       globeReady = false;
+      globe?.destroy();
+      globe = undefined;
       setFailed(true);
       update();
-      // Cesium can report an error during a draw. Release its resources after that draw exits.
-      queueMicrotask(() => {
-        if (disposed) return;
-        globe?.destroy();
-        globe = undefined;
-        mount.replaceChildren();
-      });
+    };
+    const start = () => {
+      if (globe || unavailable) return;
+      try {
+        globe = createLandingGlobe(mount, fail, () => { globeReady = true; update(); });
+        update();
+      } catch { fail(); }
     };
     const update = () => {
       const scroll = root.scrollTop;
-      const orbitOffset = Math.max(1, orbit.offsetTop);
-      const spaceProgress = scroll / orbitOffset;
-      // Keep the entire planet in view as it fades in, then start the trip to Houston.
-      const descentStart = orbit.offsetTop + root.clientHeight * 0.55;
-      const descent = clamp((scroll - descentStart) / Math.max(1, houston.offsetTop - descentStart));
-      progress = 0.36 + 0.55 * descent;
-
-      const reveal = clamp((spaceProgress - 0.15) / 0.65);
+      const orbitTop = Math.max(1, orbit.offsetTop);
+      // The whole planet fades in first. The trip down spans the rest of its section.
+      const descent = clamp((scroll - orbitTop) / Math.max(1, houston.offsetTop - orbitTop));
+      const reveal = clamp((scroll / orbitTop - 0.15) / 0.65);
       const earthOpacity = reveal * reveal * (3 - 2 * reveal);
       const fallbackOpacity = unavailable ? earthOpacity * descent : 0;
+      visual.style.setProperty('--earth-reveal', String(earthOpacity));
       visual.style.setProperty('--earth-opacity', String(globeReady ? earthOpacity : 0));
       visual.style.setProperty('--earth-poster-opacity', String(globeReady ? 0 : earthOpacity - fallbackOpacity));
       visual.style.setProperty('--earth-fallback-opacity', String(fallbackOpacity));
 
-      const sceneOpen = !chooser.current?.open && !how.current?.open && !document.hidden;
-      visible = sceneOpen && scroll + root.clientHeight > orbitOffset && spaceProgress >= 0.12;
-      if (unavailable) return;
-      if (globe) {
-        globe.update(progress, visible);
-      } else if (visible && !importing) {
-        setVisitedEarth(true);
-        importing = true;
-        import('./landingGlobe').then(({ createLandingGlobe }) => {
-          importing = false;
-          if (disposed || !visible) return;
-          globe = createLandingGlobe(mount, progress, fail, () => { globeReady = true; update(); });
-        }).catch(fail);
+      const visible = reveal > 0 && !chooser.current?.open && !how.current?.open && !document.hidden;
+      if (visible) {
+        if (!globeReady) setShowPoster(true);
+        start();
       }
+      globe?.update(descent, visible);
     };
+    // Load ahead of the first scroll, once the introduction has settled.
+    const saveData = (navigator as { connection?: { saveData?: boolean } }).connection?.saveData;
+    const preload = saveData ? undefined : setTimeout(start, 600);
     syncScene.current = update;
     root.addEventListener('scroll', update, { passive: true });
     document.addEventListener('visibilitychange', update);
     const observer = new ResizeObserver(update); observer.observe(root);
     update();
     return () => {
-      disposed = true;
+      clearTimeout(preload);
       syncScene.current = null;
       root.removeEventListener('scroll', update);
       document.removeEventListener('visibilitychange', update);
@@ -120,7 +110,7 @@ export default function Landing({ chooseArea = false, onCloseChooser, trip }: La
     stopSound.current = null;
   }, [comparing]);
 
-  const beginJourney = () => {
+  const beginJourney = (top: number) => {
     const root = scroller.current;
     if (!root) return;
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -128,11 +118,15 @@ export default function Landing({ chooseArea = false, onCloseChooser, trip }: La
       // Audio is optional, and only the globe journey needs a sound context.
       try { stopSound.current = startJourneySound(root); } catch { /* The platform may disable audio. */ }
     }
-    root.scrollTo({
-      top: document.getElementById('landing-earth')?.offsetTop ?? root.clientHeight,
-      behavior: reducedMotion ? 'instant' : 'smooth',
-    });
+    glideTo(root, top);
   };
+  const openLink = useRef<HTMLAnchorElement>(null);
+  const goToOpen = () => {
+    beginJourney(scroller.current!.scrollHeight);
+    // Keyboard users land on the link instead of tabbing through the skipped sections.
+    openLink.current?.focus({ preventScroll: true });
+  };
+  const goToEarth = () => beginJourney(document.getElementById('landing-earth')!.offsetTop);
   return <div className={comparing ? "landing comparing" : "landing"} ref={scroller}>
     <a className="landing-skip" href="#/simulate">Skip introduction and open flŭd</a>
     <header className="landing-header">
@@ -148,18 +142,18 @@ export default function Landing({ chooseArea = false, onCloseChooser, trip }: La
     {trip ? <main><HospitalTrip view={trip} /></main> : <>
     <div className="landing-visual" ref={stage}>
       <div className="landing-stars" />
-      {visitedEarth && <div className="landing-earth-poster" aria-hidden="true">
+      {showPoster && <div className="landing-earth-poster" aria-hidden="true">
         <img src={`${import.meta.env.BASE_URL}map/earth-reveal.png`} alt="" fetchPriority="low" />
-        <span>Natural Earth II · public-domain cartography</span>
       </div>}
       <div className="landing-earth" ref={canvas} aria-hidden="true" />
       {failed && <div className="landing-fallback" />}
       <div className="landing-shade" />
+      <span className="landing-credit">Natural Earth · NASA Blue Marble · USDA / USGS The National Map</span>
     </div>
     <main className="landing-story">
-      <HomeIntro paused={chooseArea || showHow} onExplore={beginJourney} />
-      <section id="landing-earth" className="landing-chapter landing-orbit"><div className="landing-copy"><h2>One planet.<br />Our corner of it.</h2><p>Start with Earth. Follow the Gulf Coast to the bayous, neighborhoods and streets of Houston.</p><button className="landing-text-link" onClick={() => scroller.current?.scrollTo({ top: scroller.current.scrollHeight, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' })}>Continue down to Houston <Icon name="down" size={15} /></button></div></section>
-      <section id="landing-houston" className="landing-chapter landing-houston"><div className="landing-copy"><h2>Down to<br />street level.</h2><p>Change a storm. Compare its modeled impact. Trace a route through the scenario.</p><a className="landing-primary" href="#/simulate">Open flŭd <Icon name="arrow" size={18} /></a><small>Exploratory scenarios, not live emergency guidance.</small></div></section>
+      <HomeIntro paused={chooseArea || showHow} onStart={goToOpen} onExplore={goToEarth} />
+      <section id="landing-earth" className="landing-chapter landing-orbit"><div className="landing-copy"><h2>One planet.<br />Our corner of it.</h2><p>Start with Earth. Follow the Gulf Coast to the bayous, neighborhoods and streets of Houston.</p><button className="landing-text-link" onClick={() => glideTo(scroller.current!, scroller.current!.scrollHeight)}>Continue down to Houston <Icon name="down" size={15} /></button></div></section>
+      <section id="landing-houston" className="landing-chapter landing-houston"><div className="landing-copy"><h2>Down to<br />street level.</h2><p>Change a storm. Compare its modeled impact. Trace a route through the scenario.</p><a className="landing-primary" href="#/simulate" ref={openLink}>Open flŭd <Icon name="arrow" size={18} /></a><small>Exploratory scenarios, not live emergency guidance.</small></div></section>
     </main>
     </>}
     <dialog className="area-chooser" ref={chooser} aria-labelledby="area-title" onCancel={onCloseChooser}>

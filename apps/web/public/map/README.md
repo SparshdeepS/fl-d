@@ -14,4 +14,6 @@ Earth navigation uses bundled, public-domain Natural Earth II globally. Below 35
 
 `storm-eye.svg` is an original EarthLab vector marker (CC0), separate from the aerial reference. It denotes the manually drawn hypothetical scenario, with no observed storm data implied.
 
-`earth-reveal.png` is a transparent still rendered in Cesium from the bundled Natural Earth II tiles with external imagery disabled. It supplies the opening globe while Cesium loads.
+`earth-reveal.png` is a transparent still rendered in Cesium from the bundled Natural Earth II tiles with external imagery disabled. It stands in for the landing globe while its first map loads, or when WebGL2 is unavailable.
+
+`earth-natural.webp` joins the 32 level-two Natural Earth II tiles bundled with Cesium. `houston-preview.webp` is an 800-pixel copy of `houston-usgs.webp`. The landing globe starts with these two files. `python3 apps/web/scripts/build-earth-textures.py` rebuilds both.
